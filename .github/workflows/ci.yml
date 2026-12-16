@@ -35,8 +35,8 @@ jobs:
           app="dist/Game Layers.app"
           codesign --verify --strict --deep "$app"
           cmp LICENSE "$app/Contents/Resources/LICENSE.txt"
-          strings "$app/Contents/MacOS/GameLayers" > "$RUNNER_TEMP/strings.txt"
-          if grep -E 'NFSHPR-launch\.py|stagein\.py|/usr/bin/python3' "$RUNNER_TEMP/strings.txt"; then
-            echo "The public executable includes local launcher helpers."
+          binary="$app/Contents/MacOS/GameLayers"
+          if LC_ALL=C grep -aEq 'NFSHPR-launch\.py|stagein\.py|/usr/bin/python3|/Users/|/Volumes/' "$binary"; then
+            echo "The public executable contains local paths or launcher helpers."
             exit 1
           fi

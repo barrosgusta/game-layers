@@ -22,6 +22,8 @@ bin=$(swift build -c release --scratch-path "$out/build" --show-bin-path)
 bundle="$work/Game Layers.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$bin/GameLayers" "$bundle/Contents/MacOS/GameLayers"
+# Strip SwiftPM's local object paths from the staged copy before signing.
+xcrun strip -S -x "$bundle/Contents/MacOS/GameLayers"
 cp Packaging/Info.plist "$bundle/Contents/"
 cp LICENSE "$bundle/Contents/Resources/LICENSE.txt"
 xcrun swiftc -swift-version 6 Tools/Icon.swift -o "$work/MakeIcon"
