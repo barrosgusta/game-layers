@@ -1,0 +1,218 @@
+import Foundation
+
+struct Discovery {
+    let settings: Settings
+    let processes: Set<String>
+    let cacheRoot: URL
+    static let defaultCache: URL = {
+        var bytes = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let length = confstr(_CS_DARWIN_USER_CACHE_DIR, &bytes, bytes.count)
+        guard length > 1 && length <= bytes.count else { return URL(fileURLWithPath: "/dev/null") }
+        return URL(
+            fileURLWithPath: String(
+                decoding: bytes.prefix(length - 1).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        ).canonical.appending(path: "d3dm")
+    }()
+    // Only disambiguate installations with a separate launcher or multiple executables.
+    static let hints = [
+        "1328660": "NFS11Remastered.exe", "1222680": "NeedForSpeedHeat.exe",
+        "1846380": "NeedForSpeedUnbound.exe",
+        "284160": "Bin64/BeamNG.drive.x64.exe", "1174180": "RDR2.exe", "4164420": "mywintercar.exe",
+        "12210": "GTAIV/GTAIV.exe", "4874400": "framepacer.exe",
+    ]
+    static func executable(in root: URL, appID: String) -> URL? {
+        if let hint = hints[appID] { return root.appending(path: hint) }
+        let executables = root.children.filter {
+            $0.pathExtension.lowercased() == "exe" && $0.file && !$0.linked
+                && !$0.lastPathComponent.lowercased().starts(with: "unins")
+                && !["setup.exe", "crashreporter.exe", "uninstall.exe", "launcher.exe"].contains(
+                    $0.lastPathComponent.lowercased())
+        }
+        return executables.count == 1 ? executables.first : nil
+    }
+    static func steamRoots(_ steam: URL, bottle: Bottle) -> [URL] {
+        let root = steam.appending(path: "steamapps").canonical
+        var roots = [root]
+        let config = root.appending(path: "libraryfolders.vdf").text(limit: 8 << 20)
+        for group in config.groups(#"(?im)^\s*"path"\s+"([a-z]):([\\][^"]*)""#) {
+            let parts = group[1].split(separator: "\\").map(String.init)
+            guard parts.allSatisfy(\.component) else { continue }
+            let drive = bottle.root.appending(path: "dosdevices/" + group[0].lowercased() + ":")
+            guard drive.canonical.directory else { continue }
+            let location = parts.reduce(drive.canonical) { $0.appending(path: $1) }.appending(
+                path: "steamapps"
+            ).canonical
+            if !roots.contains(where: { $0.path == location.path }) { roots.append(location) }
+        }
+        return roots
+    }
+    func scan() -> Inventory {
+        var output = Inventory()
+        output.settings = settings
+        output.backupsOnline = CacheStore.available(settings.backupRoot)
+        output.clientsRunning = Processes.busy(processes)
+        let root = settings.bottleRoot
+        if !root.directory { output.warnings.append("Choose your CrossOver Bottles folder in Settings.") }
+        output.bottles = root.children.filter {
+            $0.appending(path: "cxbottle.conf").file
+                || ($0.appending(path: "drive_c").directory && $0.appending(path: "system.reg").file)
+        }.map(Bottle.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        var games = [Game]()
+        for bottle in output.bottles {
+            var seen = Set<String>()
+            for relative in [
+                "drive_c/Program Files (x86)/Steam", "drive_c/Program Files/Steam", "drive_c/Steam",
+            ] {
+                let steam = bottle.root.appending(path: relative)
+                guard steam.appending(path: "steamapps").directory else { continue }
+                let history = History(steam: steam, bottle: bottle, settings: settings)
+                for folder in Self.steamRoots(steam, bottle: bottle) {
+                    if !folder.directory {
+                        output.warnings.append("Steam library offline in " + bottle.name)
+                        continue
+                    }
+                    for manifest in folder.children
+                    where manifest.lastPathComponent.hasPrefix("appmanifest_")
+                        && manifest.pathExtension == "acf" && manifest.file && !manifest.linked
+                    {
+                        let data = manifest.text(limit: 4 << 20)
+                        func field(_ key: String) -> String? {
+                            data.groups("(?im)^\\s*\"" + key + "\"\\s+\"([^\"]+)\"").first?.first
+                        }
+                        guard let appID = field("appid"), appID.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+                            manifest.lastPathComponent == "appmanifest_" + appID + ".acf",
+                            appID != "228980", let dir = field("installdir"), dir.component,
+                            let title = field("name"), !seen.contains(appID)
+                        else { continue }
+                        let path = folder.appending(path: "common").appending(path: dir)
+                        let id = "steam/" + bottle.name + "/" + appID
+                        let override = settings.custom.first { $0.id == Self.overrideKey(id) }
+                        let exe =
+                            override.map { URL(fileURLWithPath: $0.executable) }
+                            ?? Self.executable(in: path, appID: appID)
+                        seen.insert(appID)
+                        var game = make(
+                            id, title.trimmingCharacters(in: .whitespaces), bottle, path, exe, steam, appID,
+                            field("buildid") ?? "")
+                        if let exe { game.sessions = history.sessions(appID, exe: exe.lastPathComponent) }
+                        if appID == HotPursuit.id {
+                            HotPursuit.inspect(&game, settings: settings)
+                        }
+                        games.append(game)
+                    }
+                }
+            }
+        }
+        for entry in settings.custom where !entry.id.hasPrefix("override-") {
+            let bottle =
+                output.bottles.first { $0.name == entry.bottle }
+                ?? Bottle(root: root.appending(path: entry.bottle))
+            let path = URL(fileURLWithPath: entry.executable)
+            games.append(
+                make(entry.id, entry.title, bottle, path.deletingLastPathComponent(), path, nil, nil, ""))
+        }
+        let shared = Dictionary(grouping: games.compactMap { $0.cache?.path.lowercased() }, by: { $0 })
+        for i in games.indices {
+            guard let cache = games[i].cache else { continue }
+            if shared[cache.path.lowercased(), default: []].count > 1 {
+                games[i].restriction = "Multiple entries share this cache. Restore is disabled."
+            }
+            do {
+                games[i].bytes = try CacheStore.describe(cache, hash: false).bytes
+            } catch { games[i].restriction = error.localizedDescription }
+            if output.backupsOnline {
+                games[i].snapshots = CacheStore.list(games[i], root: settings.backupRoot)
+            }
+        }
+        output.games = games.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return output
+    }
+    static func overrideKey(_ id: String) -> String {
+        "override-" + id.replacingOccurrences(of: "/", with: "-")
+    }
+
+    private func make(
+        _ id: String, _ title: String, _ bottle: Bottle, _ root: URL, _ exe: URL?, _ steam: URL?,
+        _ steamID: String?, _ build: String
+    ) -> Game {
+        let actual = exe?.canonical
+        let folder = actual?.deletingLastPathComponent() ?? root
+        let present = actual?.file ?? root.directory
+        let running = actual.map { processes.contains($0.lastPathComponent.lowercased()) } ?? false
+        let adapter = LayerAdapter.detect(bottle: bottle, exe: actual, cacheRoot: cacheRoot)
+        return Game(
+            id: id, title: title, bottle: bottle, steamID: steamID, steam: steam, build: build,
+            folder: folder, executable: actual,
+            present: present, running: running, renderer: adapter.layer, evidence: adapter.reason,
+            display: Display.read(steamID, folder: folder, layer: adapter.layer), cache: adapter.cache)
+    }
+}
+
+struct LayerAdapter {
+    let layer: Renderer
+    let reason: String
+    let cache: URL?
+    static func detect(bottle: Bottle, exe: URL?, cacheRoot: URL) -> Self {
+        let pref = bottle.preference
+        guard let exe, exe.pathExtension.lowercased() == "exe" else {
+            return Self(
+                layer: pref,
+                reason: "Bottle preference. Choose a game executable to inspect local overrides.", cache: nil)
+        }
+        let directory = exe.deletingLastPathComponent()
+        func has(_ name: String) -> Bool { directory.appending(path: name).file }
+        if exe.lastPathComponent.lowercased() == "azimuth.exe" {
+            return Self(
+                layer: .azimuth, reason: "Azimuth launcher. The renderer is selected by the game.", cache: nil
+            )
+        }
+        if has("d3d9.dll") && (has("d9mtmetal.dll") || has("d9mt_pso_cache.bin")) {
+            return Self(
+                layer: .d9mt, reason: "Local D3D9 proxy and D9MT files",
+                cache: directory.appending(path: "d9mt_pso_cache.bin"))
+        }
+        if has("dxvk.conf") && (has("d3d11.dll") || has("d3d9.dll") || has("dxgi.dll")) {
+            return Self(layer: .dxvk, reason: "Local Direct3D proxy and dxvk.conf suggest DXVK", cache: nil)
+        }
+        if has("dxmt.conf") && (has("d3d11.dll") || has("dxgi.dll")) {
+            return Self(layer: .dxmt, reason: "Local Direct3D proxy and dxmt.conf suggest DXMT", cache: nil)
+        }
+        let proxy = ["d3d9.dll", "d3d11.dll", "dxgi.dll", "d3d12.dll"].contains(where: has)
+        let reason = proxy ? "Bottle preference. A local graphics DLL may override it." : "Bottle preference"
+        let cache = cacheRoot.appending(path: exe.lastPathComponent)
+        return Self(
+            layer: pref, reason: reason, cache: pref == .d3dMetal && (!proxy || cache.directory) ? cache : nil
+        )
+    }
+}
+enum Display {
+    static func read(_ steamID: String?, folder: URL, layer: Renderer) -> String {
+        let docs = Settings.home.appending(path: "Documents")
+        if steamID == "1328660" {
+            let data = docs.appending(
+                path: "Criterion Games/Need for Speed(TM) Hot Pursuit Remastered/config.NFS11Save"
+            ).text()
+            if let width = data.groups(#"(?m)^Width=(\d+)"#).first?.first,
+                let height = data.groups(#"(?m)^Height=(\d+)"#).first?.first
+            {
+                return width + " × " + height + (data.contains("VSync=1") ? " · VSync on" : "")
+            }
+        } else if steamID == "1222680" || steamID == "1846380" {
+            let name = steamID == "1222680" ? "Need for Speed Heat" : "Need For Speed(TM) Unbound"
+            let data = docs.appending(path: name + "/settings/PROFILEOPTIONS_profile").text()
+            if let w = data.groups(#"(?m)^GstRender\.ResolutionWidth (\d+)"#).first?.first,
+                let h = data.groups(#"(?m)^GstRender\.ResolutionHeight (\d+)"#).first?.first
+            {
+                return w + " × " + h + (data.contains("GstRender.FullscreenMode 1") ? " · Windowed" : "")
+            }
+        } else if layer == .d9mt {
+            for file in folder.appending(path: "scripts").children
+            where file.pathExtension.lowercased() == "ini" {
+                if !file.text().groups(#"(?im)^\s*WindowedMode\s*=\s*(3)\b"#).isEmpty {
+                    return "Resizable window"
+                }
+            }
+        }
+        return ""
+    }
+}

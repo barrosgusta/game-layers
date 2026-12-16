@@ -1,0 +1,206 @@
+import CryptoKit
+import Foundation
+
+package struct Problem: LocalizedError, Sendable {
+    package let errorDescription: String?
+    package init(_ message: String) { errorDescription = message }
+}
+func require(_ condition: Bool, _ message: String) throws {
+    if !condition { throw Problem(message) }
+}
+extension URL {
+    var canonical: URL { standardizedFileURL.resolvingSymlinksInPath() }
+    var exists: Bool { FileManager.default.fileExists(atPath: path) }
+    var file: Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
+    }
+    var directory: Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType)
+            == .typeDirectory
+    }
+    var linked: Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil }
+    var children: [URL] {
+        (try? FileManager.default.contentsOfDirectory(
+            at: self, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+    }
+    func text(limit: Int = 1_048_576) -> String {
+        guard file, let data = try? Data(contentsOf: self, options: .mappedIfSafe) else { return "" }
+        return String(decoding: data.suffix(limit), as: UTF8.self)
+    }
+    func digest() throws -> String {
+        let input = try FileHandle(forReadingFrom: self)
+        defer { try? input.close() }
+        var hash = SHA256()
+        while let part = try input.read(upToCount: 1 << 20), !part.isEmpty { hash.update(data: part) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+extension String {
+    var component: Bool {
+        !isEmpty && self != "." && self != ".." && !contains("/") && !contains("\\") && !contains("\0")
+    }
+    func groups(_ pattern: String) -> [[String]] {
+        guard let r = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return r.matches(in: self, range: NSRange(startIndex..., in: self)).map { m in
+            (1..<m.numberOfRanges).map { n in
+                Range(m.range(at: n), in: self).map { String(self[$0]) } ?? ""
+            }
+        }
+    }
+}
+package struct Entry: Identifiable, Codable, Sendable, Hashable {
+    package var id: String
+    package var title: String
+    package var executable: String
+    package var bottle: String
+    package init(id: String = UUID().uuidString, title: String, executable: String, bottle: String) {
+        self.id = id
+        self.title = title
+        self.executable = executable
+        self.bottle = bottle
+    }
+}
+package struct Settings: Codable, Sendable, Equatable {
+    static let home = FileManager.default.homeDirectoryForCurrentUser
+    package static let support = home.appending(path: "Library/Application Support/Game Layers")
+    package static let standardBottles = home.appending(path: "Library/Application Support/CrossOver/Bottles")
+    package var version = 1
+    package var bottles = standardBottles.path
+    package var backups = support.appending(path: "Backups").path
+    package var custom: [Entry] = []
+    var diagnostics: String?
+    var launcherPins: [String]?
+    package var bottleRoot: URL { URL(fileURLWithPath: bottles) }
+    package var backupRoot: URL { URL(fileURLWithPath: backups) }
+    package init() {}
+    func validate() throws {
+        try require(
+            version == 1 && bottles.hasPrefix("/") && backups.hasPrefix("/") && backups != "/",
+            "Check library locations and format.")
+        var ids = Set<String>()
+        for e in custom {
+            try require(
+                e.id.component && ids.insert(e.id).inserted && e.bottle.component
+                    && !e.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    && e.executable.hasPrefix("/") && e.executable.lowercased().hasSuffix(".exe"),
+                "A custom game has an invalid path or identifier.")
+        }
+    }
+    static func load(from file: URL) throws -> Settings {
+        guard file.exists else { return Settings() }
+        let settings = try JSONDecoder().decode(Settings.self, from: Data(contentsOf: file))
+        try settings.validate()
+        return settings
+    }
+    func save(to file: URL) throws {
+        try validate()
+        try require(!file.linked, "Unexpected settings link.")
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(self).write(to: file, options: .atomic)
+    }
+}
+package enum Renderer: String, CaseIterable, Sendable, Identifiable {
+    case d3dMetal = "D3DMetal"
+    case d9mt = "D9MT"
+    case dxmt = "DXMT"
+    case dxvk = "DXVK"
+    case wine = "WineD3D"
+    case azimuth = "Azimuth"
+    case auto = "Automatic"
+    case other = "Unknown"
+    package var id: String { rawValue }
+    init(_ name: String) {
+        switch name.lowercased() {
+        case "d3dmetal": self = .d3dMetal
+        case "dxmt": self = .dxmt
+        case "dxvk": self = .dxvk
+        case "wine", "wined3d": self = .wine
+        case "", "auto", "default": self = .auto
+        default: self = .other
+        }
+    }
+}
+package struct Bottle: Identifiable, Hashable, Sendable {
+    package var id: String { root.path }
+    package var name: String { root.lastPathComponent }
+    package let root: URL
+    package let preference: Renderer
+    package let rawPreference: String
+    package let msync: Bool
+    init(root: URL) {
+        self.root = root
+        let text = root.appending(path: "cxbottle.conf").text()
+        rawPreference = text.groups(#"(?im)^\s*"CX_GRAPHICS_BACKEND"\s*=\s*"([^"]+)""#).last?.first ?? "auto"
+        preference = Renderer(rawPreference)
+        msync = !text.groups(#"(?im)^\s*"WINEMSYNC"\s*=\s*"(1)""#).isEmpty
+    }
+}
+package struct Game: Identifiable, Sendable {
+    package let id: String
+    package let title: String
+    package let bottle: Bottle
+    package let steamID: String?
+    package let steam: URL?
+    package let build: String
+    package let folder: URL
+    package let executable: URL?
+    package let present: Bool
+    package let running: Bool
+    package let renderer: Renderer
+    package let evidence: String
+    package let display: String
+    package var cache: URL?
+    package var restriction: String?
+    package var bytes: Int64 = 0
+    package var snapshots: [Snapshot] = []
+    package var sessions: [Session] = []
+    package var launcher: LauncherState?
+    package var shaderLog: URL?
+    package var shaderEvent: String?
+    package var isCustom: Bool { steamID == nil }
+    package var exe: String { executable?.lastPathComponent ?? "Unresolved executable" }
+    package var cacheKey: String { steamID ?? id }
+}
+package struct Inventory: Sendable {
+    package var settings = Settings()
+    package var bottles: [Bottle] = []
+    package var games: [Game] = []
+    package var backupsOnline = false
+    package var warnings: [String] = []
+    package var clientsRunning = false
+    package init() {}
+}
+package struct Check: Sendable, Hashable {
+    package let title: String
+    package let passed: Bool
+    init(_ title: String, _ passed: Bool) {
+        self.title = title
+        self.passed = passed
+    }
+}
+enum Processes {
+    static func current() throws -> Set<String> {
+        let p = Process()
+        let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-axo", "comm="]
+        p.standardOutput = pipe
+        try p.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        try require(p.terminationStatus == 0 && !data.isEmpty, "Could not check running processes.")
+        return Set(
+            String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
+                line.trimmingCharacters(in: .whitespaces).lowercased().split(whereSeparator: {
+                    $0 == "/" || $0 == "\\"
+                }).last.map(String.init)
+            })
+    }
+    static func busy(_ names: Set<String>) -> Bool {
+        !names.isDisjoint(with: ["steam.exe", "eadesktop.exe", "easteamlauncher.exe", "ealauncher.exe"])
+    }
+}

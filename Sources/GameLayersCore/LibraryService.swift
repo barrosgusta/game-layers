@@ -1,0 +1,100 @@
+import Foundation
+
+package enum LibraryOperation: Sendable {
+    case backup
+    case restore(String)
+    case launcher(LauncherState)
+}
+package actor LibraryService {
+    private let settingsFile: URL
+    package init(settingsFile: URL = Settings.support.appending(path: "Library.json")) {
+        self.settingsFile = settingsFile
+    }
+    package func scan() throws -> Inventory {
+        let settings = try Settings.load(from: settingsFile)
+        return Discovery(
+            settings: settings, processes: try Processes.current(), cacheRoot: Discovery.defaultCache
+        ).scan()
+    }
+    package func update(_ settings: Settings, previous: Settings) throws -> Inventory {
+        let saved = try Settings.load(from: settingsFile)
+        try require(saved == previous, "Settings changed in another window. Refresh first.")
+        try settings.save(to: settingsFile)
+        return try scan()
+    }
+    package func checks(_ game: Game) throws -> [Check] {
+        let current = try scan()
+        let game = try fresh(game, in: current)
+        var result = [
+            Check("Bottle folder", game.bottle.root.appending(path: "drive_c").directory),
+            Check("Game executable", game.executable?.file == true),
+        ]
+        if let id = game.steamID { result.append(Check("Steam manifest · " + id, !game.build.isEmpty)) }
+        if game.renderer == .d9mt {
+            result.append(Check("D3D9 proxy", game.folder.appending(path: "d3d9.dll").file))
+            result.append(
+                Check(
+                    "D9MT companion or pipeline cache",
+                    game.folder.appending(path: "d9mtmetal.dll").file
+                        || game.folder.appending(path: "d9mt_pso_cache.bin").file))
+        }
+        if game.renderer == .azimuth {
+            result.append(
+                Check("Azimuth compatibility library", game.folder.appending(path: "d3d12.dll").file))
+        }
+        if game.cache != nil { result.append(Check("Backup location connected", current.backupsOnline)) }
+        if game.launcher != nil {
+            do {
+                try HotPursuit.verify(game, settings: current.settings)
+                result.append(Check("Steam launch option and both Stage-In helpers", true))
+            } catch { result.append(Check(error.localizedDescription, false)) }
+        }
+        return result
+    }
+    private func fresh(_ game: Game, in current: Inventory) throws -> Game {
+        guard let now = current.games.first(where: { $0.id == game.id }), game.executable == now.executable,
+            game.cache == now.cache,
+            game.build == now.build, game.bottle.root == now.bottle.root, game.launcher == now.launcher
+        else {
+            throw Problem("Your installation changed. Refresh before continuing.")
+        }
+        return now
+    }
+    package func perform(_ operation: LibraryOperation, for selected: Game, settings: Settings) throws
+        -> String
+    {
+        let inventory = try scan()
+        let game = try fresh(selected, in: inventory)
+        try require(
+            settings == inventory.settings && inventory.backupsOnline,
+            "Verify the backup folder and refresh the library.")
+        guard game.present, game.executable != nil else { throw Problem("The game is offline.") }
+        if case .launcher = operation {
+            try require(game.launcher != nil, "No managed launcher for this game.")
+        }
+        let store = CacheStore(root: settings.backupRoot)
+        _ = try store.prepare(game)
+        let lock = settings.backupRoot.appending(path: ".operations.lock")
+        let fd = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw Problem("Cannot write to the backup location.") }
+        defer { close(fd) }
+        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another backup operation is in progress.")
+        func idle() throws {
+            let names = try Processes.current()
+            try require(!names.contains(game.exe.lowercased()), "Quit the game first.")
+            if case .launcher = operation {
+                try require(!Processes.busy(names), "Quit Steam and EA before switching launchers.")
+            }
+        }
+        switch operation {
+        case .backup:
+            try store.backup(game, guardIdle: idle)
+            return "Backup verified for " + game.title + "."
+        case .restore(let id): return try store.restore(game, id: id, guardIdle: idle)
+        case .launcher(let target):
+            try HotPursuit.change(game, to: target, settings: settings, guardIdle: idle)
+            return "Steam launch option verified."
+        }
+    }
+    package static func overrideID(for game: Game) -> String { Discovery.overrideKey(game.id) }
+}
