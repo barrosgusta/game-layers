@@ -1,0 +1,34 @@
+# Development and release checks
+
+## Architecture
+
+The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes.
+
+To add compatibility, first add a fixture for a new executable, bottle setting or local override. Prefer generic rules. Add a Steam ID hint only when a title needs an explicit rendering executable. Cache writes require a defined file format, guarded destination and round-trip tests. Leave ambiguous formats read-only.
+
+The standard build omits launcher mutation and private helper execution at compile time. The LOCAL_STAGEIN development flag is for an existing managed installation with local helper pins. Its optional adapter requires the two separately installed launchers, Python and a recognized Steam configuration. Never distribute private profiles, launcher files or hashes. No external helpers are invoked by the fixture tests.
+
+## Prepare a beta
+
+1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.
+2. Run the checks in [Contributing](CONTRIBUTING.md) from a clean checkout. Build the public variant on Apple silicon with `LOCAL_STAGEIN` unset. Keep signing files outside the repository.
+3. Review both appearances, narrow windows, disconnected libraries and custom entries. Use synthetic data for screenshots. Exercise cache recovery only with disposable files.
+4. Verify the binary architecture, minimum macOS version and code signature. Check for local paths and helper references. Package just the app bundle, extract it and recheck the signature.
+5. For an ad hoc signed test build, label the download as unnotarized in the README and release notes. Mark the release as a prerelease and publish its SHA-256 digest. Download the uploaded asset and compare it with the original.
+
+```sh
+app="dist/Game Layers.app"
+zip="Game-Layers-macOS-arm64.zip"
+codesign --verify --deep --strict "$app"
+lipo -archs "$app/Contents/MacOS/GameLayers"
+ditto -c -k --keepParent --norsrc --noextattr "$app" "$zip"
+shasum -a 256 "$zip"
+```
+
+## Before a stable release
+
+Check a second Mac, the minimum macOS version and the current shipping version. Exercise keyboard navigation, VoiceOver and a clean first launch.
+
+Use a Developer ID Application identity, hardened runtime and secure timestamp. The build script reads `SIGN_IDENTITY` from the environment. Submit the archive with `notarytool` using a local Keychain profile, wait for acceptance, staple and validate the ticket, then recreate the archive. Verify Gatekeeper on a clean Mac.
+
+[Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
