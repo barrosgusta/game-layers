@@ -110,7 +110,7 @@ struct GameView: View {
                         if let id = game.steamID {
                             value("Steam", "App " + id + (game.build.isEmpty ? "" : " · Build " + game.build))
                         }
-                        value("Graphics", game.renderer.rawValue)
+                        value("Configured", game.renderer.rawValue)
                         if game.bottle.preference != game.renderer || game.renderer == .other {
                             value(
                                 "Bottle setting",
@@ -132,41 +132,10 @@ struct GameView: View {
                         }
                     }
                 }
+                RuntimePanel(game: game, model: model)
                 if let mode = game.launcher { launcher(mode) }
                 cache
-                if !game.sessions.isEmpty {
-                    SectionCard(title: "Recent Exits", symbol: "clock.arrow.circlepath") {
-                        ForEach(Array(game.sessions.enumerated()), id: \.offset) { index, row in
-                            if index > 0 { Divider() }
-                            HStack(spacing: 10) {
-                                Image(
-                                    systemName: row.clean
-                                        ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                                )
-                                .foregroundStyle(row.clean ? Color.green : Color.orange)
-                                .accessibilityLabel(row.clean ? "Success" : "Warning")
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(spacing: 10) {
-                                        Text(row.time).monospacedDigit().foregroundStyle(.secondary)
-                                            .fixedSize()
-                                        Spacer(minLength: 4)
-                                        Text(row.detail).fixedSize()
-                                        Text(row.code).font(.system(.caption, design: .monospaced))
-                                            .fixedSize()
-                                    }
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Text(row.time).monospacedDigit().foregroundStyle(.secondary)
-                                            Spacer()
-                                            Text(row.code).font(.system(.caption, design: .monospaced))
-                                        }
-                                        Text(row.detail)
-                                    }
-                                }
-                            }.font(.callout).textSelection(.enabled)
-                        }
-                    }
-                }
+                if !game.sessions.isEmpty { ExitHistory(sessions: game.sessions) }
                 if let date = model.refreshed {
                     Text("Refreshed \(date.formatted(date:.omitted,time:.shortened))").font(.caption)
                         .foregroundStyle(.secondary)

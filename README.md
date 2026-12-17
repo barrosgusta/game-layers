@@ -28,7 +28,15 @@ You can also [build from source](#build-from-source).
 
 The scanner recognizes standard Windows Steam installations inside bottles and mapped library drives. Redistributables are skipped. Other tools installed through Steam may be listed. An unrecognized backend remains visible. The displayed settings are evidence from files. Only a running process can establish which libraries actually loaded.
 
-**Recent Exits** uses the local Steam process log when available. Hot Pursuit can supplement this with EA exit records and Wine diagnostics. Timestamps are approximate, and a process exit alone does not diagnose a crash. Existing local Steam headers are used for artwork.
+## Runtime and diagnostics
+
+The following features are in the 0.3.0 source build. The linked 0.2.0 beta predates them.
+
+- **Configured** shows the result of inspecting local settings. **Runtime** checks the selected game while Game Layers is active. Start the game normally and return to Game Layers. The panel refreshes every six seconds. It checks the mapped executable path before displaying a process ID and graphics libraries. If multiple processes match, the app reports ambiguity. A loaded module alone cannot prove which library rendered a frame.
+- Expand **Installed runtimes** to see CrossOver apps under Applications, their Wine and graphics components, and x87-capable runtimes in CrossOver’s local Runtimes folder. The GPTK number is the D3DMetal framework version. A short SHA-256 string identifies a D9MT proxy build. An installed sidecar indicates x87 capability only.
+- **Recent Exits** summarizes the last five recorded exits for a Steam entry. It matches Steam process IDs and the rendering executable, merges nearby EA records with the same filename and exit code, and shows elapsed time when both Steam timestamps exist. An EA-only row has no Steam duration. A matching Wine page fault can add an instruction address. Repeated codes or addresses help narrow an investigation. They cannot establish the cause or the point during play when a failure occurred.
+
+The live checks were exercised with disposable Direct3D 11 programs using D3DMetal, DXMT, DXVK and WineD3D, and a 32-bit Direct3D 9 program using D9MT on an x87-capable Wine runtime. These were checks of module detection on one Mac. Individual titles and other runtime layouts can differ.
 
 The automated tests use synthetic bottles, Steam libraries and cache files.
 Compatibility with a particular game depends on its install layout and runtime.
@@ -73,7 +81,7 @@ The build script targets the build Mac's architecture and creates a locally sign
 
 ## Privacy and distribution
 
-The application reads local installation records, display preferences for supported games, process names, artwork and recent logs. Settings, chosen paths and backups stay on the Mac or the storage you choose. No account, telemetry or remote artwork service is required. Review paths and identifiers before posting diagnostics.
+The application reads local installation records, display preferences for supported games, process names, mapped file paths for matching processes under your user account, local Steam artwork and recent logs. The app reads file metadata without attaching a debugger. It looks for Wine fault records in nearby game-folder backtrace files and, for Hot Pursuit, local diagnostic logs. Settings, chosen paths and backups stay on the Mac or the storage you choose. No account, telemetry or remote artwork service is required. Review paths and identifiers before posting diagnostics.
 
 Game Layers is an independent project. The download includes no Windows game assets, vendor runtimes or compatibility patches.
 

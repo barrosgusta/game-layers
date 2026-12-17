@@ -184,21 +184,22 @@ package struct Check: Sendable, Hashable {
 }
 enum Processes {
     static func current() throws -> Set<String> {
+        Set(try list().map(\.name))
+    }
+    static func list() throws -> [ProcessEntry] {
         let p = Process()
         let pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/ps")
-        p.arguments = ["-axo", "comm="]
+        p.arguments = ["-axww", "-o", "uid=,pid=,comm="]
         p.standardOutput = pipe
         try p.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         try require(p.terminationStatus == 0 && !data.isEmpty, "Could not check running processes.")
-        return Set(
-            String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
-                line.trimmingCharacters(in: .whitespaces).lowercased().split(whereSeparator: {
-                    $0 == "/" || $0 == "\\"
-                }).last.map(String.init)
-            })
+        let entries = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).compactMap(
+            ProcessEntry.init)
+        try require(!entries.isEmpty, "Could not read process names.")
+        return entries
     }
     static func busy(_ names: Set<String>) -> Bool {
         !names.isDisjoint(with: ["steam.exe", "eadesktop.exe", "easteamlauncher.exe", "ealauncher.exe"])

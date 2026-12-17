@@ -2,7 +2,9 @@
 
 ## Architecture
 
-The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes.
+The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes and correlates Steam, EA and Wine evidence. RuntimeInspector runs on a separate actor. Its file mapping and installed version results are informational and never select a cache destination or change launcher settings.
+
+For live detection, test a disposable executable in a separate bottle. Confirm the device initializes, verify the loaded layer and process ID, quit, then confirm the live result clears. Check competing evidence such as DXVK with WineD3D support files and D9MT with the DXMT Metal bridge. Keep actual game files, logs and local profiles outside the repository.
 
 To add compatibility, first add a fixture for a new executable, bottle setting or local override. Prefer generic rules. Add a Steam ID hint only when a title needs an explicit rendering executable. Cache writes require a defined file format, guarded destination and round-trip tests. Leave ambiguous formats read-only.
 
