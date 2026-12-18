@@ -6,10 +6,10 @@ back up its shader cache before changing your setup. Turn on background monitori
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.3.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.3.0-beta.1)
+[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.4.0-beta.1/Game-Layers-macOS-arm64.zip)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.4.0-beta.1)
 
-The **v0.3.0-beta.1** download requires an Apple silicon Mac with macOS 15 or later.
+The **v0.4.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Unzip the download and move **Game Layers.app** to Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -30,13 +30,13 @@ The scanner recognizes standard Windows Steam installations inside bottles and m
 
 ## Runtime and diagnostics
 
-- **Configured** shows the result of inspecting local settings. **Runtime** checks the selected game while Game Layers is active. Start the game normally and return to Game Layers. The panel refreshes every six seconds. It checks the mapped executable path before displaying a process ID and graphics libraries. If multiple processes match, the app reports ambiguity. A loaded module alone cannot prove which library rendered a frame.
-- Expand **Installed runtimes** to see CrossOver apps under Applications, their Wine and graphics components, and x87-capable runtimes in CrossOver’s local Runtimes folder. The GPTK number is the D3DMetal framework version. A short SHA-256 string identifies a D9MT proxy build. An installed sidecar indicates x87 capability only.
+- **Configured** shows the result of inspecting local settings. **Loaded** checks the selected game while Game Layers is active. Start the game normally and return to Game Layers. The panel refreshes every six seconds. It checks the mapped executable path before displaying a process ID and graphics libraries. If multiple processes match, the app reports ambiguity. A loaded module alone cannot prove which library rendered a frame.
+- Open the **Inspector** from the toolbar or choose **Details** in Graphics. Expand **Installed runtimes** to see CrossOver apps under Applications, their Wine and graphics components, and x87-capable runtimes in CrossOver’s local Runtimes folder. The GPTK number is the D3DMetal framework version. A short SHA-256 string identifies a D9MT proxy build. An installed sidecar indicates x87 capability only.
 - **Recent Exits** summarizes the last five recorded exits for a Steam entry. It matches Steam process IDs and the rendering executable, merges nearby EA records with the same filename and exit code, and shows elapsed time when both Steam timestamps exist. An EA-only row has no Steam duration. A matching Wine page fault can add an instruction address. Repeated codes or addresses help narrow an investigation. They cannot establish the cause or the point during play when a failure occurred.
 
 ### Session history
 
-Turn on **Monitor in Background** under **Sessions** or in Settings. It starts off disabled. You can close the library window and use the menu bar to see running games, reopen the library or stop monitoring. Quit Game Layers to stop the process. The switch remembers your preference the next time you open the app.
+Turn on **Monitor in Background** in the Library menu, the sidebar footer or Settings. This setting applies to the entire library. It starts off disabled. You can close the library window and use the menu bar to see running games, reopen the library or stop monitoring. Quit Game Layers to stop the process. The switch remembers your preference the next time you open the app.
 
 Game Layers samples the library about every six seconds. It saves up to 20 completed observations per game in a local Sessions.json file beside Library.json. Each observation contains an approximate time span, the graphics libraries seen and available runtime versions. A nearby, unambiguous log entry can supply the exit code. **Exit unknown** means there was no reliable match. Very short runs can fall between samples. Stopping monitoring or quitting during a game discards the unfinished observation.
 
@@ -44,7 +44,7 @@ Use **Settings → Clear Session History** to remove these observations. The sep
 
 ### Diagnostic export
 
-Select a game and click the share icon by its title. Review the Markdown, then choose **Copy Markdown** or **Save As**. The report includes numeric Steam app and build IDs when available, graphics settings, runtime versions, cache counts and up to five observed durations and exit codes. It omits paths, process IDs, machine and account names, custom titles, exact timestamps, device fingerprints and raw logs. Nothing is uploaded.
+Select a game and choose **Library → Export Diagnostics** (⇧⌘E). Review the Markdown, then choose **Copy Markdown** or **Save As**. The report includes numeric Steam app and build IDs when available, graphics settings, runtime versions, cache counts and up to five observed durations and exit codes. It omits paths, process IDs, machine and account names, custom titles, exact timestamps, device fingerprints and raw logs. Nothing is uploaded.
 
 The live checks were exercised with disposable Direct3D 11 programs using D3DMetal, DXMT, DXVK and WineD3D, and a 32-bit Direct3D 9 program using D9MT on an x87-capable Wine runtime. These were checks of module detection on one Mac. Individual titles and other runtime layouts can differ.
 
@@ -57,7 +57,7 @@ if a game is missing or its graphics layer looks wrong.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/game-layers-dark.png">
-  <img src="docs/screenshots/game-layers-light.png" width="744" alt="The game detail pane for Coastline Rally shows a D3DMetal installation, session history, cache compatibility and recent exit codes.">
+  <img src="docs/screenshots/game-layers-light.png" width="940" alt="The game detail pane for Coastline Rally shows a D3DMetal installation, session history, cache compatibility and a summary of recent exits.">
 </picture>
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
@@ -69,7 +69,8 @@ The game detail pane uses a fictional game and sample data.
 1. Open Game Layers. By default it looks in the current user's CrossOver Bottles folder. Use **Settings** (⌘,) to select a different folder or backup destination.
 2. Browse by graphics layer or bottle, or search for a title, Steam app ID or executable. Press **⌘R** after moving a game or reconnecting a drive.
 3. For standalone games, use **Add Game** (⌘N) and select a bottle and Windows executable. For a Steam game with several executables, use **Edit Entry** to choose the one that renders the game.
-4. Select **Run Checks** to check installation files. Start games from Steam or CrossOver as usual.
+4. Customize the toolbar by Control-clicking it and choosing **Customize Toolbar**. The sidebar groups games by graphics layer, bottle or all games. Widen the window for a two-column layout.
+5. Select **Run Checks** to check installation files. Start games from Steam or CrossOver as usual.
 
 ## Shader cache backups
 
@@ -83,7 +84,7 @@ Backups contain shader data only. Keep game saves separately. Changing the backu
 
 ## Build from source
 
-Use macOS 15 or later with Xcode and a Swift 6 toolchain. Open Package.swift in Xcode, or run the following in Terminal.
+Use macOS 27 or later with Xcode 27 and Swift 6.4 or later. Open Package.swift in Xcode, or run the following in Terminal.
 
 ```sh
 swift test
@@ -91,7 +92,7 @@ swift test
 open "dist/Game Layers.app"
 ```
 
-The build script targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Steam configuration is read-only.
+The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Steam configuration is read-only.
 
 ## Privacy and distribution
 

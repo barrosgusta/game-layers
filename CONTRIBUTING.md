@@ -11,7 +11,7 @@ Describe what you observed in Game Layers and how you verified the actual runtim
 1. Start with a small synthetic example in `Tests/GameLayersCoreTests`. Avoid personal paths, account IDs, game assets and vendor binaries.
 2. Prefer a rule that covers a family of games. Add an executable hint when discovery cannot distinguish a launcher from the game.
 3. Keep unknown or ambiguous cache formats read-only. Exercise backup and restore with disposable files, including a failed restore.
-4. Run the checks below on macOS. For a UI change, check both appearances and a narrow window. Include screenshots with sample data.
+4. Run the checks below on macOS 27 or later with Xcode 27 and Swift 6.4 or later. For a UI change, check both appearances and a narrow window. Include screenshots with sample data.
 
 ```sh
 swift test -Xswiftc -warnings-as-errors

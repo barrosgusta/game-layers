@@ -4,7 +4,7 @@
 
 The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes and correlates Steam, EA and Wine evidence. RuntimeInspector runs on a separate actor. Its file mapping and installed version results are informational and never select a cache destination or change launcher settings.
 
-SessionMonitor shares one process sample across the library and stores only finished observations. The settings file remains separate. Test background capture with a disposable profile and the library window closed. Confirm the recorded layers and versions after restarting. Check that ambiguous exits stay unknown, legacy snapshots require review and incompatible snapshots cannot be restored. Preview the exported Markdown with custom titles, paths and invalid build strings in the input.
+SessionMonitor shares one process sample across the library and stores only finished observations. The settings file remains separate. Test background capture with a disposable profile and the library window closed. Confirm the recorded layers and versions after restarting. Check that ambiguous exits stay unknown, older snapshots require review and incompatible snapshots cannot be restored. Preview the exported Markdown with custom titles, paths and invalid build strings in the input.
 
 For live detection, test a disposable executable in a separate bottle. Confirm the device initializes, verify the loaded layer and process ID, quit, then confirm the live result clears. Check competing evidence such as DXVK with WineD3D support files and D9MT with the DXMT Metal bridge. Keep actual game files, logs and local profiles outside the repository.
 
@@ -16,14 +16,14 @@ The standard build omits launcher mutation and private helper execution at compi
 
 1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.
 2. Run the checks in [Contributing](CONTRIBUTING.md) from a clean checkout. Build the public variant on Apple silicon with `LOCAL_STAGEIN` unset. Keep signing files outside the repository.
-3. Review both appearances, narrow windows, disconnected libraries and custom entries. Use synthetic data for screenshots. Exercise cache recovery only with disposable files.
-4. Verify the binary architecture, minimum macOS version and code signature. Check for local paths and helper references. Package just the app bundle, extract it and recheck the signature.
+3. Review both appearances, narrow windows, disconnected libraries and custom entries. Confirm that toolbar buttons appear before customization and that the inspector opens and closes. Check Reduce Motion and Increase Contrast. Use synthetic data for screenshots. Exercise cache recovery only with disposable files.
+4. Verify the architecture and run the same bundle check as CI. It inspects the signature, compiled icon and each Mach-O slice. The minimum must be macOS 27.0 and the linked SDK must match the selected Xcode SDK. Check for local paths and helper references. Package just the app bundle, extract it and recheck the signature.
 5. For an ad hoc signed test build, label the download as unnotarized in the README and release notes. Mark the release as a prerelease and publish its SHA-256 digest. Download the uploaded asset and compare it with the original.
 
 ```sh
 app="dist/Game Layers.app"
 zip="Game-Layers-macOS-arm64.zip"
-codesign --verify --deep --strict "$app"
+./Tools/verify-build.sh "$app"
 lipo -archs "$app/Contents/MacOS/GameLayers"
 ditto -c -k --keepParent --norsrc --noextattr "$app" "$zip"
 shasum -a 256 "$zip"
