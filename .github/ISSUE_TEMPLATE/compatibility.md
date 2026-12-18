@@ -4,7 +4,7 @@ about: Report discovery, graphics layer detection or cache behavior for one game
 title: "[Compatibility] Game name and graphics layer"
 ---
 
-Use one report per game and runtime combination. A partial result is useful.
+Use one report per game and runtime combination. A partial result is useful. You can paste the Markdown from **Export Diagnostics** after reviewing it.
 
 ### Setup
 
