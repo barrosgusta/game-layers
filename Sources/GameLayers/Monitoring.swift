@@ -12,6 +12,11 @@ extension LibraryModel {
         if monitoring, polling == nil { startMonitoring() }
     }
 
+    // An explicit closure also works with Swift 6.1's actor-isolated binding setters.
+    var monitoringBinding: Binding<Bool> {
+        Binding(get: { self.monitoring }, set: { self.setMonitoring($0) })
+    }
+
     func setMonitoring(_ enabled: Bool) {
         guard enabled != monitoring else { return }
         monitoring = enabled
@@ -122,7 +127,7 @@ struct SessionPanel: View {
                 Spacer()
                 Toggle(
                     "Monitor in Background",
-                    isOn: Binding(get: { model.monitoring }, set: model.setMonitoring)
+                    isOn: model.monitoringBinding
                 )
                 .labelsHidden().toggleStyle(.switch).help("Monitor all games while Game Layers is open")
             }

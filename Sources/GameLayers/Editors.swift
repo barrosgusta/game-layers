@@ -138,7 +138,7 @@ struct LocationsView: View {
             Section("Sessions") {
                 Toggle(
                     "Monitor in Background",
-                    isOn: Binding(get: { model.monitoring }, set: model.setMonitoring))
+                    isOn: model.monitoringBinding)
                 Text(
                     "Observe all library games from the menu bar. Completed sessions stay on this Mac. Quitting stops monitoring."
                 )

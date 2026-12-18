@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MenuBarExtra(
             "Game Layers",
             systemImage: library.activity.running.isEmpty ? "square.3.layers.3d" : "gamecontroller.fill",
-            isInserted: Binding(get: { library.monitoring }, set: library.setMonitoring)
+            isInserted: library.monitoringBinding
         ) {
             MonitoringMenu(model: library)
         }
