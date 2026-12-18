@@ -103,7 +103,7 @@ package struct Settings: Codable, Sendable, Equatable {
         try encoder.encode(self).write(to: file, options: .atomic)
     }
 }
-package enum Renderer: String, CaseIterable, Sendable, Identifiable {
+package enum Renderer: String, Codable, CaseIterable, Sendable, Identifiable {
     case d3dMetal = "D3DMetal"
     case d9mt = "D9MT"
     case dxmt = "DXMT"

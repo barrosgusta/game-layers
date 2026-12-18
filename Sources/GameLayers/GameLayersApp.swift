@@ -2,7 +2,14 @@ import AppKit
 import GameLayersCore
 import SwiftUI
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !UserDefaults.standard.bool(forKey: "monitorSessions")
+    }
+}
+
 @main struct GameLayersApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var library = LibraryModel()
     var body: some Scene {
         Window("Game Layers", id: "library") {
@@ -21,6 +28,13 @@ import SwiftUI
                 }
             }
         SwiftUI.Settings { LocationsView(model: library) }
+        MenuBarExtra(
+            "Game Layers",
+            systemImage: library.activity.running.isEmpty ? "square.3.layers.3d" : "gamecontroller.fill",
+            isInserted: Binding(get: { library.monitoring }, set: library.setMonitoring)
+        ) {
+            MonitoringMenu(model: library)
+        }
     }
 }
 
@@ -56,6 +70,11 @@ enum Grouping: String, CaseIterable, Identifiable {
 }
 @MainActor @Observable final class LibraryModel {
     private let service = LibraryService()
+    let monitor = SessionMonitor()
+    @ObservationIgnored var polling: Task<Void, Never>?
+    var monitoring = UserDefaults.standard.bool(forKey: "monitorSessions")
+    var activity = MonitorState()
+    var monitorError: String?
     var inventory = Inventory()
     var loaded = false
     var busy = false
@@ -95,6 +114,7 @@ enum Grouping: String, CaseIterable, Identifiable {
             refreshed = Date()
             loaded = true
             initialError = nil
+            await loadSessions()
         } catch {
             initialError = error.localizedDescription
             if loaded { message = Message(title: "Refresh Failed", detail: error.localizedDescription) }
@@ -109,6 +129,7 @@ enum Grouping: String, CaseIterable, Identifiable {
                 inventory = try await service.update(settings, previous: inventory.settings)
                 if select != nil { query = "" }
                 chooseVisible(preferred: select)
+                await loadSessions()
                 refreshed = Date()
             } catch {
                 message = Message(title: "Couldn’t Update Library", detail: error.localizedDescription)
@@ -161,21 +182,23 @@ struct LibraryView: View {
                 ForEach(sections.keys.sorted(), id: \.self) { title in
                     Section {
                         ForEach(sections[title] ?? []) { game in
-                            SidebarRow(game: game).tag(game.id)
-                                .contextMenu {
-                                    Button("Show in Finder", systemImage: "folder") {
-                                        library.reveal(game.folder)
-                                    }.disabled(!game.present)
-                                    Button("Edit Entry…", systemImage: "pencil") {
-                                        library.sheet = .edit(game)
-                                    }
-                                    if game.isCustom {
-                                        Button(
-                                            "Remove from Library…", systemImage: "minus.circle",
-                                            role: .destructive
-                                        ) { removing = game }
-                                    }
+                            SidebarRow(game: game, observing: library.activity.running[game.id] != nil).tag(
+                                game.id
+                            )
+                            .contextMenu {
+                                Button("Show in Finder", systemImage: "folder") {
+                                    library.reveal(game.folder)
+                                }.disabled(!game.present)
+                                Button("Edit Entry…", systemImage: "pencil") {
+                                    library.sheet = .edit(game)
                                 }
+                                if game.isCustom {
+                                    Button(
+                                        "Remove from Library…", systemImage: "minus.circle",
+                                        role: .destructive
+                                    ) { removing = game }
+                                }
+                            }
                         }
                     } header: {
                         Text(title + "  " + String(sections[title]?.count ?? 0))
@@ -280,13 +303,16 @@ struct LibraryView: View {
 
 struct SidebarRow: View {
     let game: Game
+    let observing: Bool
     var body: some View {
         HStack(spacing: 9) {
             Image(systemName: game.isCustom ? "gamecontroller" : "square.stack.3d.up")
                 .frame(width: 19).accessibilityHidden(true)
             Text(game.title).lineLimit(2).help(game.title + " · " + game.bottle.name)
             Spacer(minLength: 1)
-            if game.running { Image(systemName: "play.fill").font(.caption).accessibilityLabel("Running") }
+            if game.running || observing {
+                Image(systemName: "play.fill").font(.caption).accessibilityLabel("Running")
+            }
             if !game.present {
                 Image(systemName: "externaldrive.badge.exclamationmark").accessibilityLabel("Offline")
             }

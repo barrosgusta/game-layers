@@ -47,21 +47,24 @@ struct GameView: View {
     let game: Game
     let model: LibraryModel
     @State private var snapshotID: String?
-    @State private var restoring = false
+    @State private var restoring: Snapshot?
+    @State private var liveReport: LiveReport?
+    @State private var export: ReportPreview?
     @State private var switching = false
     private var backup: Snapshot? { game.snapshots.first { $0.id == snapshotID } ?? game.snapshots.first }
+    private var running: Bool { game.running || model.activity.running[game.id] != nil }
     private var status: String {
         !game.present
             ? "Offline"
-            : game.running ? "Running" : game.executable == nil ? "Choose executable" : "Installed"
+            : running ? "Running" : game.executable == nil ? "Choose executable" : "Installed"
     }
     private var cacheLocked: Bool {
-        game.running || !game.present || !model.inventory.backupsOnline || model.busy
+        running || !game.present || !model.inventory.backupsOnline || model.busy
     }
     private var statusIcon: String {
         if !game.present { return "externaldrive.badge.exclamationmark" }
         if game.executable == nil { return "questionmark.circle" }
-        return game.running ? "play.circle.fill" : "checkmark.circle"
+        return running ? "play.circle.fill" : "checkmark.circle"
     }
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -87,6 +90,17 @@ struct GameView: View {
                         heading
                     }
                     Spacer(minLength: 1)
+                    Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
+                        export = ReportPreview(
+                            markdown: DiagnosticReport.markdown(
+                                game: game,
+                                live: model.monitoring ? model.activity.reports[game.id] : liveReport,
+                                history: model.activity.history[game.id] ?? [],
+                                appVersion: Bundle.main.object(
+                                    forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                                backupsOnline: model.inventory.backupsOnline))
+                    }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.primary).help(
+                        "Preview and export diagnostics")
                     Menu("Game Options", systemImage: "ellipsis.circle") {
                         Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }
                             .disabled(!game.present)
@@ -132,8 +146,9 @@ struct GameView: View {
                         }
                     }
                 }
-                RuntimePanel(game: game, model: model)
+                RuntimePanel(game: game, model: model, report: $liveReport)
                 if let mode = game.launcher { launcher(mode) }
+                SessionPanel(game: game, model: model)
                 cache
                 if !game.sessions.isEmpty { ExitHistory(sessions: game.sessions) }
                 if let date = model.refreshed {
@@ -141,7 +156,7 @@ struct GameView: View {
                         .foregroundStyle(.secondary)
                 }
             }.padding(26).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
-        }
+        }.sheet(item: $export) { $0 }
     }
     func value(_ key: String, _ text: String) -> some View {
         GridRow {
@@ -187,7 +202,8 @@ struct GameView: View {
         Button("Show Backups") {
             model.reveal(model.inventory.settings.backupRoot.appending(path: game.cacheKey + "/" + backup.id))
         }.buttonStyle(.link)
-        Button("Restore…") { restoring = true }.disabled(cacheLocked || game.restriction != nil)
+        Button("Restore…") { restoring = backup }.disabled(
+            cacheLocked || game.restriction != nil || backup.compatibility.blocked)
     }
     var cache: some View {
         SectionCard(title: "Shader Cache", symbol: "externaldrive") {
@@ -230,12 +246,32 @@ struct GameView: View {
                                 backupActions(backup)
                             }
                         }
-                    }.alert("Restore this cache?", isPresented: $restoring) {
+                    }
+                    let status = backup.compatibility
+                    Label(
+                        status.explanation,
+                        systemImage: status.blocked
+                            ? "xmark.octagon"
+                            : status.needsReview ? "exclamationmark.triangle" : "checkmark.circle"
+                    )
+                    .font(.callout).foregroundStyle(status == .match ? Color.secondary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .alert(
+                        restoring?.compatibility.needsReview == true
+                            ? "Restore an unverified cache?" : "Restore this cache?",
+                        isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                        presenting: restoring
+                    ) { item in
                         Button("Cancel", role: .cancel) {}
-                        Button("Restore") { model.perform(.restore(backup.id), for: game) }
-                    } message: {
+                        Button(item.compatibility.needsReview ? "Restore Anyway" : "Restore") {
+                            model.perform(
+                                .restore(item.id, allowUnverified: item.compatibility.needsReview), for: game)
+                        }
+                    } message: { item in
                         Text(
-                            "Verify the backup from \(backup.time) and save the current cache before replacing it. Only \(game.title) is affected."
+                            (item.compatibility.needsReview
+                                ? item.compatibility.explanation + ". Check compatibility first. " : "")
+                                + "Game Layers will verify the files from \(item.time) and back up the current cache before replacing it."
                         )
                     }
                 }
@@ -251,7 +287,11 @@ struct SectionCard<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: symbol).font(.headline)
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(.tint)
+            }.font(.headline)
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) { content }.frame(
                     maxWidth: .infinity, alignment: .leading

@@ -115,6 +115,7 @@ struct Discovery {
                 make(entry.id, entry.title, bottle, path.deletingLastPathComponent(), path, nil, nil, ""))
         }
         let shared = Dictionary(grouping: games.compactMap { $0.cache?.path.lowercased() }, by: { $0 })
+        lazy var framework = CacheEnvironment.frameworkDigest()
         for i in games.indices {
             guard let cache = games[i].cache else { continue }
             if shared[cache.path.lowercased(), default: []].count > 1 {
@@ -124,7 +125,9 @@ struct Discovery {
                 games[i].bytes = try CacheStore.describe(cache, hash: false).bytes
             } catch { games[i].restriction = error.localizedDescription }
             if output.backupsOnline {
-                games[i].snapshots = CacheStore.list(games[i], root: settings.backupRoot)
+                games[i].snapshots = CacheStore.list(games[i], root: settings.backupRoot) {
+                    CacheEnvironment.resolve($0, framework: framework)
+                }
             }
         }
         output.games = games.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }

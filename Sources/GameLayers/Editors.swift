@@ -129,11 +129,30 @@ struct EntryEditor: View {
 struct LocationsView: View {
     let model: LibraryModel
     enum Target { case bottles, backups }
+    @State private var clearing = false
     @State private var target: Target = .bottles
     @State private var choose = false
     @State private var error: String?
     var body: some View {
         Form {
+            Section("Sessions") {
+                Toggle(
+                    "Monitor in Background",
+                    isOn: Binding(get: { model.monitoring }, set: model.setMonitoring))
+                Text(
+                    "Observe all library games from the menu bar. Completed sessions stay on this Mac. Quitting stops monitoring."
+                )
+                .font(.callout).foregroundStyle(.secondary)
+                Button("Clear Session History…", role: .destructive) { clearing = true }
+                    .alert("Clear observed sessions for all games?", isPresented: $clearing) {
+                        Button("Clear History", role: .destructive) { model.clearSessions() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(
+                            "This also resets active observations. Original game and launcher logs stay in place."
+                        )
+                    }
+            }
             Section("Library") {
                 location("CrossOver Bottles", path: model.inventory.settings.bottles, kind: .bottles)
                 Text(
@@ -157,7 +176,7 @@ struct LocationsView: View {
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-        }.formStyle(.grouped).frame(width: 500, height: 405).disabled(model.busy || !model.loaded)
+        }.formStyle(.grouped).frame(width: 500, height: 555).disabled(model.busy || !model.loaded)
             .fileImporter(isPresented: $choose, allowedContentTypes: [.folder]) { result in
                 do {
                     let url = try result.get().resolvingSymlinksInPath()

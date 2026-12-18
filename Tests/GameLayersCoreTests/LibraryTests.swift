@@ -3,7 +3,7 @@ import Testing
 
 @testable import GameLayersCore
 
-private final class Fixture {
+final class Fixture {
     let base = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).canonical
     let fm = FileManager.default
     var bottle: URL { base.appending(path: "Bottles/Play") }
@@ -12,7 +12,10 @@ private final class Fixture {
     var folder: URL { external.appending(path: "common/Example Game") }
     var cache: URL { base.appending(path: "cache/Game.exe") }
     var settings = Settings()
-    var store: CacheStore { CacheStore(root: settings.backupRoot) }
+    var store: CacheStore {
+        CacheStore(
+            root: settings.backupRoot, environment: { _ in CacheEnvironment(gpu: "gpu", runtime: "runtime") })
+    }
     init() throws {
         try write(bottle.appending(path: "cxbottle.conf"), #""CX_GRAPHICS_BACKEND" = "d3dmetal""#)
         try write(

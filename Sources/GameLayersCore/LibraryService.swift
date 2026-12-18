@@ -2,7 +2,7 @@ import Foundation
 
 package enum LibraryOperation: Sendable {
     case backup
-    case restore(String)
+    case restore(String, allowUnverified: Bool)
     case launcher(LauncherState)
 }
 package actor LibraryService {
@@ -88,9 +88,13 @@ package actor LibraryService {
         }
         switch operation {
         case .backup:
-            try store.backup(game, guardIdle: idle)
+            let saved = try store.backup(game, guardIdle: idle)
+            if game.snapshots.contains(where: { $0.id == saved.lastPathComponent }) {
+                return "The cache is unchanged. The existing backup passed verification."
+            }
             return "Backup verified for " + game.title + "."
-        case .restore(let id): return try store.restore(game, id: id, guardIdle: idle)
+        case .restore(let id, let allow):
+            return try store.restore(game, id: id, allowUnverified: allow, guardIdle: idle)
         case .launcher(let target):
             try HotPursuit.change(game, to: target, settings: settings, guardIdle: idle)
             return "Steam launch option verified."

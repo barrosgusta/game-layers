@@ -4,6 +4,7 @@ package struct Snapshot: Identifiable, Sendable, Hashable {
     package let id: String
     package let time: String
     package let bytes: Int64
+    package let compatibility: Compatibility
 }
 struct CacheStore {
     struct Record: Codable {
@@ -14,12 +15,14 @@ struct CacheStore {
         var system: String?
         var layer: String?
         var executable: String?
+        var environment: CacheEnvironment?
     }
     struct Summary: Equatable {
         var files = [String: String]()
         var bytes: Int64 = 0
     }
     let root: URL
+    var environment: (Game) -> CacheEnvironment = CacheEnvironment.current
     let fm = FileManager.default
     static func available(_ root: URL) -> Bool {
         let components = root.pathComponents
@@ -56,9 +59,12 @@ struct CacheStore {
         try visit(file, ".", 0)
         return result
     }
-    static func list(_ game: Game, root: URL) -> [Snapshot] {
+    static func list(
+        _ game: Game, root: URL, environment: (Game) -> CacheEnvironment = CacheEnvironment.current
+    ) -> [Snapshot] {
         let folder = root.appending(path: game.cacheKey)
         guard folder.canonical.path == folder.path else { return [] }
+        lazy var current = environment(game)
         return folder.children.sorted { $0.lastPathComponent > $1.lastPathComponent }.compactMap {
             candidate in
             let meta = candidate.appending(path: "snapshot.json")
@@ -69,7 +75,9 @@ struct CacheStore {
                 URL(fileURLWithPath: record.path).canonical.path == game.cache?.canonical.path,
                 record.sourceID == nil || record.sourceID == game.id
             else { return nil }
-            return Snapshot(id: candidate.lastPathComponent, time: record.time, bytes: record.bytes)
+            return Snapshot(
+                id: candidate.lastPathComponent, time: record.time, bytes: record.bytes,
+                compatibility: record.compatibility(game, current: current))
         }
     }
     func prepare(_ game: Game) throws -> URL {
@@ -110,13 +118,48 @@ struct CacheStore {
         fmt.dateFormat = "yyyyMMdd-HHmmss"
         return fmt.string(from: Date()) + "-" + UUID().uuidString.lowercased().prefix(6)
     }
+    private static func validID(_ id: String) -> Bool {
+        id.component && id.range(of: #"^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}\z"#, options: .regularExpression) != nil
+    }
+
+    // Reuse only a complete snapshot with matching metadata and independently verified payload.
+    private func identical(
+        _ game: Game, in base: URL, source: URL, fingerprint: CacheEnvironment, summary: Summary
+    ) -> URL? {
+        for candidate in base.children.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
+            let meta = candidate.appending(path: "snapshot.json")
+            let data = candidate.appending(path: "data")
+            guard Self.validID(candidate.lastPathComponent), candidate.directory, !candidate.linked,
+                meta.file, !meta.linked, !data.linked,
+                game.renderer == .d9mt ? data.file : data.directory,
+                let bytes = try? Data(contentsOf: meta),
+                let record = try? JSONDecoder().decode(Record.self, from: bytes),
+                record.game == game.cacheKey, record.sourceID == game.id, record.path == source.path,
+                record.compatibility(game, current: fingerprint) == .match,
+                record.bytes == summary.bytes, record.files == summary.files,
+                (try? Self.describe(data)) == summary
+            else { continue }
+            return candidate
+        }
+        return nil
+    }
     @discardableResult
     func backup(_ game: Game, guardIdle: () throws -> Void) throws -> URL {
         try guardIdle()
         let source = try destination(game)
+        let fingerprint = environment(game)
         let before = try Self.describe(source)
         try require(!before.files.isEmpty, "There is no cache data to back up.")
         let base = try prepare(game)
+        if let existing = identical(game, in: base, source: source, fingerprint: fingerprint, summary: before)
+        {
+            try guardIdle()
+            let after = try Self.describe(source)
+            try require(
+                after == before && fingerprint == environment(game),
+                "Cache or runtime changed during verification.")
+            return existing
+        }
         let temp = base.appending(path: ".partial-" + UUID().uuidString)
         try fm.createDirectory(
             at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -133,21 +176,21 @@ struct CacheStore {
             time: Date().formatted(date: .abbreviated, time: .standard),
             bytes: before.bytes, files: before.files, sourceID: game.id,
             system: ProcessInfo.processInfo.operatingSystemVersionString,
-            layer: game.renderer.rawValue, executable: game.executable?.path)
+            layer: game.renderer.rawValue, executable: game.executable?.path, environment: fingerprint)
         try JSONEncoder().encode(record).write(to: temp.appending(path: "snapshot.json"), options: .atomic)
         try guardIdle()
+        try require(fingerprint == environment(game), "The runtime changed during backup. Try again.")
         let final = base.appending(path: stamp())
         try fm.moveItem(at: temp, to: final)
         return final
     }
-    func restore(_ game: Game, id: String, guardIdle: () throws -> Void) throws -> String {
+    func restore(_ game: Game, id: String, allowUnverified: Bool = false, guardIdle: () throws -> Void) throws
+        -> String
+    {
         try guardIdle()
         if let problem = game.restriction { throw Problem(problem) }
         let cache = try destination(game)
-        try require(
-            id.component
-                && id.range(of: #"^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$"#, options: .regularExpression) != nil,
-            "Invalid backup identifier.")
+        try require(Self.validID(id), "Invalid backup identifier.")
         let folder = try prepare(game).appending(path: id)
         let meta = folder.appending(path: "snapshot.json")
         let source = folder.appending(path: "data")
@@ -156,13 +199,13 @@ struct CacheStore {
         try require(
             record.game == game.cacheKey
                 && URL(fileURLWithPath: record.path).canonical.path == cache.canonical.path
-                && record.build == game.build && (record.sourceID == nil || record.sourceID == game.id)
-                && (record.executable == nil || record.executable == game.executable?.path)
-                && (record.layer == nil || record.layer == game.renderer.rawValue),
-            "Game, build, layer or cache path changed.")
-        try require(
-            record.system == nil || record.system == ProcessInfo.processInfo.operatingSystemVersionString,
-            "This cache was created on a different macOS build.")
+                && (record.sourceID == nil || record.sourceID == game.id),
+            "Game or cache path changed.")
+        func checkEnvironment() throws {
+            let status = record.compatibility(game, current: environment(game))
+            try require(!status.blocked && (!status.needsReview || allowUnverified), status.explanation)
+        }
+        try checkEnvironment()
         let expected = Summary(files: record.files, bytes: record.bytes)
         try require(
             !expected.files.isEmpty && (game.renderer == .d9mt ? source.file : source.directory),
@@ -186,6 +229,7 @@ struct CacheStore {
         let check = try Self.describe(next)
         try require(check == expected, "Staged copy failed validation.")
         try guardIdle()
+        try checkEnvironment()
         let now = try Self.describe(cache)
         try require(now == original && cache.exists == existed, "Live cache changed. Try again.")
         if existed { try fm.moveItem(at: cache, to: previous) }

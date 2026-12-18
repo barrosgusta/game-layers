@@ -6,20 +6,22 @@ struct RuntimePanel: View {
     let model: LibraryModel
     @Environment(\.scenePhase) private var phase
     @State private var inspector = RuntimeInspector()
-    @State private var report: LiveReport?
+    @Binding var report: LiveReport?
     @State private var installed: [RuntimeItem]?
     @State private var expanded = false
 
     private struct Refresh: Equatable {
         let date: Date?
         let active: Bool
+        let monitoring: Bool
         let expanded: Bool
     }
 
     var body: some View {
-        let key = Refresh(date: model.refreshed, active: phase == .active, expanded: expanded)
+        let key = Refresh(
+            date: model.refreshed, active: phase == .active, monitoring: model.monitoring, expanded: expanded)
         SectionCard(title: "Runtime", symbol: "cpu") {
-            if let report {
+            if let report = model.monitoring ? model.activity.reports[game.id] : report {
                 observation(report)
             } else {
                 Text("Checking loaded libraries…").foregroundStyle(.secondary)
@@ -52,6 +54,7 @@ struct RuntimePanel: View {
                 guard !Task.isCancelled else { return }
                 installed = items
             }
+            guard !key.monitoring else { return }
             repeat {
                 let result = await inspector.observe(game, sharedExecutable: shared)
                 guard !Task.isCancelled else { return }
@@ -126,7 +129,7 @@ struct RuntimePanel: View {
                 }
             }.textSelection(.enabled)
                 .help(
-                    "Checks the selected executable every six seconds while Game Layers is active. Loaded files may include support libraries."
+                    "Checks mapped files approximately every six seconds. Loaded files may include support libraries."
                 )
         }
     }
