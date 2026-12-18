@@ -12,6 +12,12 @@ To add compatibility, first add a fixture for a new executable, bottle setting o
 
 The standard build omits launcher mutation and private helper execution at compile time. The LOCAL_STAGEIN development flag is for an existing managed installation with local helper pins. Its optional adapter requires the two separately installed launchers, Python and a recognized Steam configuration. Never distribute private profiles, launcher files or hashes. No external helpers are invoked by the fixture tests.
 
+## Verify Compatibility Doctor
+
+Run the Doctor against a disposable Steam library with two profiles and a custom game. Include a profile with no launch options and a repeated app ID in the controller section. Verify that unknown evidence stays unknown and that an inaccessible mapped drive produces a library warning. On an external USB installation, compare the reported link with that device in System Information. Leave the game and its files unchanged.
+
+Save a known-good configuration with a test note. Change one fixture setting and refresh. Check the saved and current columns, then reopen the app. Try a stale update and an offline game. Confirm that the saved reference survives both. Replace and remove it explicitly. Verify the Markdown contains no notes or fingerprints and the snapshot contains no captured commands or paths. The Doctor runs the file checks only. The optional managed helper checks remain in Run Checks.
+
 ## Prepare a beta
 
 1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.

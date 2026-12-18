@@ -2,14 +2,14 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Find a game across bottles and Steam libraries, check its graphics layer, and
-back up its shader cache before changing your setup. Turn on background monitoring to keep a local session history while you play.
+back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems and compare settings with a configuration you tested.
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.4.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.4.0-beta.1)
+[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.5.0-beta.1/Game-Layers-macOS-arm64.zip)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.5.0-beta.1)
 
-The **v0.4.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.5.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Unzip the download and move **Game Layers.app** to Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -27,6 +27,34 @@ You can also [build from source](#build-from-source).
 | Azimuth | Launcher executable | Inspection only |
 
 The scanner recognizes standard Windows Steam installations inside bottles and mapped library drives. Redistributables are skipped. Other tools installed through Steam may be listed. An unrecognized backend remains visible. The displayed settings are evidence from files. Only a running process can establish which libraries actually loaded.
+
+## Compatibility Doctor
+
+Select a game and choose **Library → Compatibility Doctor** (⇧⌘D), the stethoscope in the toolbar or the link in Installation. **Findings** puts installation problems and incompatible shader backups first. Each finding shows the evidence and suggests what to check next. Refresh the Doctor after changing your setup. The inspection leaves games, bottles, Steam options and caches untouched.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/doctor-dark.png">
+  <img src="docs/screenshots/doctor-light.png" width="630" alt="Compatibility Doctor for fictional Coastline Rally shows a graphics mismatch, a local graphics DLL and changes to CrossOver and display settings.">
+</picture>
+
+- **Graphics and exits** combine the inspector’s loaded libraries with local proxy candidates, selected Wine DLL overrides and recent game exits. A local DLL can belong to a mod. Check its origin before making changes. Several loaded graphics libraries leave the active renderer uncertain.
+- **Steam and display** show how many local profiles have launch options for this game and which display settings are saved for supported games. The Doctor cannot identify the active Steam account. Hot Pursuit Remastered shows the saved DisplayMode number and VSync setting when available.
+- **Storage and shader backups** distinguish blocked backups from those that need review. For a USB device that macOS can associate with the game volume, the Doctor shows the negotiated link and flags USB 2.0 or slower. This describes the connection only. No speed test runs. A disconnected mapped library can disappear from the game list. Reconnect it and refresh the library with ⌘R.
+
+### Known-good snapshots
+
+After testing a working setup, open **Known Good → Mark as Known Good**. Confirm that you tested the game and optionally describe what you played or how stable it was. Each game has one local reference. Open the Doctor again to compare the current values with that reference.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/known-good-dark.png">
+  <img src="docs/screenshots/known-good-light.png" width="630" alt="Saved and current values for CrossOver, MSync and resolution in a fictional game.">
+</picture>
+
+The comparison covers available Steam and macOS builds, installed CrossOver, Wine and graphics components, bottle settings, display, USB link and shader cache compatibility information. Short digests indicate changes to the installation location, selected proxy and configuration files, DLL overrides and Steam launch options. Unknown values can mean evidence was unavailable. A difference alone cannot explain a regression.
+
+**Replace** requires a new confirmation and replaces the notes too. The trash button asks before removing the reference. The app checks the installation and saved record again before writing. If either changed, refresh and review the new values. Reconnect offline games before saving. Snapshots compare settings only. They cannot restore files or verify stability.
+
+Game Layers saves these records in the **Known Good** folder beside Library.json, separately from shader backups and sessions. The app excludes raw launch options, profile names and installation paths from the captured settings. Notes are local plain text. Keep private information out of them. Diagnostic export omits snapshots, notes and digests.
 
 ## Runtime and diagnostics
 
@@ -62,7 +90,7 @@ if a game is missing or its graphics layer looks wrong.
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
 
-The game detail pane uses a fictional game and sample data.
+All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The 0.5 Doctor and comparison screenshots appear earlier in this guide.
 
 ## Use
 
