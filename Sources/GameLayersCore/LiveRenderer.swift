@@ -155,6 +155,10 @@ enum LiveRenderer {
 package actor RuntimeInspector {
     package init() {}
     package func observe(_ game: Game, sharedExecutable: Bool) -> LiveReport {
+        Self.sample(game, sharedExecutable: sharedExecutable)
+    }
+
+    static func sample(_ game: Game, sharedExecutable: Bool) -> LiveReport {
         guard let exe = game.executable, game.present, let entries = try? Processes.list() else {
             return LiveReport(state: .unavailable)
         }

@@ -7,6 +7,9 @@ package enum LibraryOperation: Sendable {
 }
 package actor LibraryService {
     private let settingsFile: URL
+    var knownGood: KnownGoodStore {
+        KnownGoodStore(root: settingsFile.deletingLastPathComponent().appending(path: "Known Good"))
+    }
     package init(settingsFile: URL = Settings.support.appending(path: "Library.json")) {
         self.settingsFile = settingsFile
     }
@@ -25,11 +28,23 @@ package actor LibraryService {
     package func checks(_ game: Game) throws -> [Check] {
         let current = try scan()
         let game = try fresh(game, in: current)
+        var result = Self.installationChecks(game, backupsOnline: current.backupsOnline)
+        if game.launcher != nil {
+            do {
+                try HotPursuit.verify(game, settings: current.settings)
+                result.append(Check("Steam launch option and both Stage-In helpers", true))
+            } catch { result.append(Check(error.localizedDescription, false)) }
+        }
+        return result
+    }
+    static func installationChecks(_ game: Game, backupsOnline: Bool) -> [Check] {
         var result = [
             Check("Bottle folder", game.bottle.root.appending(path: "drive_c").directory),
             Check("Game executable", game.executable?.file == true),
         ]
-        if let id = game.steamID { result.append(Check("Steam manifest · " + id, !game.build.isEmpty)) }
+        if let id = game.steamID {
+            result.append(Check("Steam manifest · " + id, DiagnosticReport.number(game.build) != nil))
+        }
         if game.renderer == .d9mt {
             result.append(Check("D3D9 proxy", game.folder.appending(path: "d3d9.dll").file))
             result.append(
@@ -42,13 +57,7 @@ package actor LibraryService {
             result.append(
                 Check("Azimuth compatibility library", game.folder.appending(path: "d3d12.dll").file))
         }
-        if game.cache != nil { result.append(Check("Backup location connected", current.backupsOnline)) }
-        if game.launcher != nil {
-            do {
-                try HotPursuit.verify(game, settings: current.settings)
-                result.append(Check("Steam launch option and both Stage-In helpers", true))
-            } catch { result.append(Check(error.localizedDescription, false)) }
-        }
+        if game.cache != nil { result.append(Check("Backup location connected", backupsOnline)) }
         return result
     }
     private func fresh(_ game: Game, in current: Inventory) throws -> Game {

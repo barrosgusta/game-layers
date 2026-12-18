@@ -21,7 +21,7 @@ package enum DiagnosticReport {
         validated(text, pattern: #"^0x[0-9A-Fa-f]{8}$"#)
     }
 
-    private static func number(_ text: String?) -> String? {
+    static func number(_ text: String?) -> String? {
         validated(text, pattern: #"^[0-9]{1,12}$"#)
     }
 

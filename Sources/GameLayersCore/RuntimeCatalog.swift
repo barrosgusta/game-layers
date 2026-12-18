@@ -4,6 +4,7 @@ package struct RuntimeItem: Sendable, Identifiable {
     package let id: String
     package let name: String
     package let components: [String]
+    var versions: [ConfigurationField: String] = [:]
 }
 
 enum RuntimeCatalog {
@@ -91,25 +92,32 @@ enum RuntimeCatalog {
                 seen.insert(app.canonical.path).inserted
             else { continue }
             var components = [String]()
+            var versions: [ConfigurationField: String] = [
+                .crossOver: DiagnosticReport.version(version(info)) ?? "Unknown"
+            ]
             if let v = version(info) { components.append("CrossOver " + v) }
             if let v = wineVersion(root.appending(path: "lib/wine/x86_64-unix/ntdll.so")) {
                 components.append("Wine " + v)
+                versions[.wine] = v
             }
             let metal = root.appending(path: "lib64/apple_gptk/external/D3DMetal.framework/Versions/A")
             if metal.appending(path: "D3DMetal").file {
-                components.append("D3DMetal (GPTK) " + (metalVersion(metal) ?? "· unknown version"))
+                let build = metalVersion(metal)
+                versions[.metal] = DiagnosticReport.version(build) ?? "Installed"
+                components.append("D3DMetal (GPTK) " + (build ?? "· unknown version"))
             }
             for layer in ["DXMT", "DXVK"] {
                 let dll = root.appending(path: "lib/" + layer.lowercased() + "/x86_64-windows/d3d11.dll")
                 guard dll.file else { continue }
                 let build = tag(dll, prefix: "cxaddon-")
+                versions[layer == "DXMT" ? .dxmt : .dxvk] = build ?? "Installed"
                 components.append(layer + (build.map { " · cxaddon-" + $0 } ?? " · installed"))
             }
             if !components.isEmpty {
                 result.append(
                     RuntimeItem(
                         id: app.path, name: app.deletingPathExtension().lastPathComponent,
-                        components: components))
+                        components: components, versions: versions))
             }
         }
         for folder in runtimes.children.sorted(by: { $0.path < $1.path }) where folder.directory {
@@ -117,11 +125,15 @@ enum RuntimeCatalog {
             let sidecar = wine.appending(path: "bin/x87sidecar")
             guard sidecar.file else { continue }
             var components = ["x87 sidecar installed"]
+            var build = "Installed"
             if let v = wineVersion(wine.appending(path: "lib/wine/x86_64-unix/ntdll.so")) {
                 components.append("Wine " + v)
+                build = v
             }
             result.append(
-                RuntimeItem(id: folder.path, name: folder.lastPathComponent, components: components))
+                RuntimeItem(
+                    id: folder.path, name: folder.lastPathComponent, components: components,
+                    versions: [.sidecar: build]))
         }
         return result
     }

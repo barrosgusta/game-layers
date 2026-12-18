@@ -30,7 +30,7 @@ struct Discovery {
         }
         return executables.count == 1 ? executables.first : nil
     }
-    static func steamRoots(_ steam: URL, bottle: Bottle) -> [URL] {
+    static func steamRoots(_ steam: URL, bottle: Bottle, offline: () -> Void) -> [URL] {
         let root = steam.appending(path: "steamapps").canonical
         var roots = [root]
         let config = root.appending(path: "libraryfolders.vdf").text(limit: 8 << 20)
@@ -38,7 +38,10 @@ struct Discovery {
             let parts = group[1].split(separator: "\\").map(String.init)
             guard parts.allSatisfy(\.component) else { continue }
             let drive = bottle.root.appending(path: "dosdevices/" + group[0].lowercased() + ":")
-            guard drive.canonical.directory else { continue }
+            guard drive.canonical.directory else {
+                offline()
+                continue
+            }
             let location = parts.reduce(drive.canonical) { $0.appending(path: $1) }.appending(
                 path: "steamapps"
             ).canonical
@@ -66,9 +69,15 @@ struct Discovery {
                 let steam = bottle.root.appending(path: relative)
                 guard steam.appending(path: "steamapps").directory else { continue }
                 let history = History(steam: steam, bottle: bottle, settings: settings)
-                for folder in Self.steamRoots(steam, bottle: bottle) {
+                func markOffline() {
+                    let warning =
+                        "Steam library unavailable in " + bottle.name
+                        + ". Check the mapped drive and refresh."
+                    if !output.warnings.contains(warning) { output.warnings.append(warning) }
+                }
+                for folder in Self.steamRoots(steam, bottle: bottle, offline: markOffline) {
                     if !folder.directory {
-                        output.warnings.append("Steam library offline in " + bottle.name)
+                        markOffline()
                         continue
                     }
                     for manifest in folder.children
@@ -192,24 +201,36 @@ struct LayerAdapter {
     }
 }
 enum Display {
+    static func hotPursuit(_ data: String, width: String, height: String) -> String {
+        var fields = [width + " × " + height]
+        if let mode = data.groups(#"(?m)^DisplayMode=([0-9]{1,3})\s*$"#).first?.first {
+            fields.append("DisplayMode " + mode)
+        }
+        if let sync = data.groups(#"(?m)^VSync=([01])\s*$"#).first?.first {
+            fields.append(sync == "1" ? "VSync on" : "VSync off")
+        }
+        return fields.joined(separator: " · ")
+    }
     static func read(_ steamID: String?, folder: URL, layer: Renderer) -> String {
         let docs = Settings.home.appending(path: "Documents")
         if steamID == "1328660" {
             let data = docs.appending(
                 path: "Criterion Games/Need for Speed(TM) Hot Pursuit Remastered/config.NFS11Save"
             ).text()
-            if let width = data.groups(#"(?m)^Width=(\d+)"#).first?.first,
-                let height = data.groups(#"(?m)^Height=(\d+)"#).first?.first
+            if let width = data.groups(#"(?m)^Width=([0-9]{1,5})\s*$"#).first?.first,
+                let height = data.groups(#"(?m)^Height=([0-9]{1,5})\s*$"#).first?.first
             {
-                return width + " × " + height + (data.contains("VSync=1") ? " · VSync on" : "")
+                return hotPursuit(data, width: width, height: height)
             }
         } else if steamID == "1222680" || steamID == "1846380" {
             let name = steamID == "1222680" ? "Need for Speed Heat" : "Need For Speed(TM) Unbound"
             let data = docs.appending(path: name + "/settings/PROFILEOPTIONS_profile").text()
-            if let w = data.groups(#"(?m)^GstRender\.ResolutionWidth (\d+)"#).first?.first,
-                let h = data.groups(#"(?m)^GstRender\.ResolutionHeight (\d+)"#).first?.first
+            if let w = data.groups(#"(?m)^GstRender\.ResolutionWidth ([0-9]{1,5})\s*$"#).first?.first,
+                let h = data.groups(#"(?m)^GstRender\.ResolutionHeight ([0-9]{1,5})\s*$"#).first?.first
             {
-                return w + " × " + h + (data.contains("GstRender.FullscreenMode 1") ? " · Windowed" : "")
+                let mode = data.groups(#"(?m)^GstRender\.FullscreenMode ([0-9]{1,3})\s*$"#).first?.first
+                return w + " × " + h
+                    + (mode.map { $0 == "1" ? " · Windowed" : " · FullscreenMode " + $0 } ?? "")
             }
         } else if layer == .d9mt {
             for file in folder.appending(path: "scripts").children
