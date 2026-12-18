@@ -16,10 +16,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LibraryView(library: library)
                 .frame(minWidth: 770, minHeight: 520)
                 .task { await library.refresh() }
-        }.defaultSize(width: 1030, height: 742)
+        }.defaultSize(width: 1140, height: 774)
             .windowResizability(.contentMinSize)
             .commands {
                 SidebarCommands()
+                InspectorCommands()
+                CommandMenu("Library") {
+                    Button("Run Checks") { if let game = library.game { library.check(game) } }
+                        .disabled(library.game == nil || library.busy)
+                    Button("Export Diagnostics…") { library.previewReport() }
+                        .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(library.game == nil)
+                    Divider()
+                    Toggle("Monitor in Background", isOn: library.monitoringBinding)
+                }
                 CommandGroup(replacing: .newItem) {
                     Button("Add Game…", systemImage: "plus") { library.sheet = .add }
                         .keyboardShortcut("n").disabled(library.busy || !library.loaded)
@@ -42,11 +51,13 @@ enum Sheet: Identifiable {
     case add
     case checks(String, [Check])
     case edit(Game)
+    case report(String)
     var id: String {
         switch self {
         case .add: "add"
         case .checks: "checks"
         case .edit: "edit"
+        case .report: "report"
         }
     }
 }
@@ -75,6 +86,8 @@ enum Grouping: String, CaseIterable, Identifiable {
     var monitoring = UserDefaults.standard.bool(forKey: "monitorSessions")
     var activity = MonitorState()
     var monitorError: String?
+    var observation: (gameID: String, exe: URL?, report: LiveReport)?
+    var backupFeedback: (gameID: String, message: Message)?
     var inventory = Inventory()
     var loaded = false
     var busy = false
@@ -152,7 +165,12 @@ enum Grouping: String, CaseIterable, Identifiable {
         Task {
             do {
                 let result = try await service.perform(operation, for: game, settings: inventory.settings)
-                message = Message(title: "Game Layers", detail: result)
+                let success = Message(title: "Game Layers", detail: result)
+                if case .backup = operation, self.game?.id == game.id {
+                    backupFeedback = (game.id, success)
+                } else {
+                    message = success
+                }
             } catch {
                 message = Message(title: "Couldn’t Complete Action", detail: error.localizedDescription)
             }
@@ -175,6 +193,8 @@ struct LibraryView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("groupBy") private var group: Grouping = .renderer
     @State private var removing: Game?
+    @SceneStorage("library.inspector") private var inspecting = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         NavigationSplitView {
             let sections = Dictionary(grouping: library.visible, by: group.section)
@@ -186,12 +206,7 @@ struct LibraryView: View {
                                 game.id
                             )
                             .contextMenu {
-                                Button("Show in Finder", systemImage: "folder") {
-                                    library.reveal(game.folder)
-                                }.disabled(!game.present)
-                                Button("Edit Entry…", systemImage: "pencil") {
-                                    library.sheet = .edit(game)
-                                }
+                                GameActions(model: library, game: game)
                                 if game.isCustom {
                                     Button(
                                         "Remove from Library…", systemImage: "minus.circle",
@@ -209,25 +224,14 @@ struct LibraryView: View {
             .searchable(text: $library.query, placement: .sidebar, prompt: "Search games")
             .navigationSplitViewColumnWidth(min: 210, ideal: 276, max: 380)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack {
-                    Text(
-                        "\(library.inventory.games.count) entries · \(library.inventory.bottles.count) bottles"
-                    )
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    Menu("Group By", systemImage: "line.3.horizontal.decrease") {
-                        Picker("Group By", selection: $group) {
-                            ForEach(Grouping.allCases) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.inline)
-                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize()
-                        .help(
-                            "Group library")
-                }.padding(.horizontal, 16).padding(.vertical, 10)
+                LibraryFooter(model: library, grouping: $group)
             }
         } detail: {
-            Group {
+            // A stable container keeps toolbar IDs unique while the selected content crossfades.
+            ZStack {
                 if let game = library.game {
-                    GameView(game: game, model: library).id(game.id)
+                    GameView(game: game, model: library, inspecting: $inspecting)
+                        .id(game.id).transition(.opacity)
                 } else if !library.loaded && library.busy {
                     ProgressView("Reading library…")
                 } else if let error = library.initialError {
@@ -252,22 +256,25 @@ struct LibraryView: View {
                     }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle("Game Layers")
-                .toolbar {
-                    ToolbarItem(placement: .automatic) {
-                        if library.busy { ProgressView().controlSize(.small).accessibilityLabel("Working") }
-                    }
-                    ToolbarItemGroup {
-                        Button("Add Game", systemImage: "plus") { library.sheet = .add }
-                            .help("Add game (⌘N)").disabled(library.busy || !library.loaded)
-                        Button("Refresh", systemImage: "arrow.clockwise") { library.reload() }
-                            .help("Refresh library (⌘R)").disabled(library.busy)
-                        SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Library settings")
-                    }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: library.game?.id)
+                .navigationTitle(library.game?.title ?? "Game Layers")
+                .navigationSubtitle(library.game.map { $0.bottle.name + " · " + $0.renderer.rawValue } ?? "")
+                .toolbar(id: "library.actions") {
+                    LibraryToolbar(model: library, inspecting: $inspecting)
+                }
+                .inspector(isPresented: $inspecting) {
+                    Group {
+                        if let game = library.game {
+                            GameInspector(game: game, model: library).id(game.id)
+                        } else {
+                            ContentUnavailableView("Select a Game", systemImage: "sidebar.left")
+                        }
+                    }.inspectorColumnWidth(min: 260, ideal: 292, max: 420)
                 }
         }
         .onChange(of: library.query) { library.chooseVisible() }
         .onChange(of: library.selected) { _, new in
+            library.backupFeedback = nil
             if let new, library.query.isEmpty { UserDefaults.standard.set(new, forKey: "selectedGame") }
         }
         .onChange(of: phase) { _, new in
@@ -276,6 +283,7 @@ struct LibraryView: View {
         .sheet(item: $library.sheet) { item in
             switch item {
             case .add: EntryEditor(model: library, game: nil)
+            case .report(let markdown): ReportPreview(markdown: markdown)
             case .edit(let game): EntryEditor(model: library, game: game)
             case .checks(let title, let checks): ChecksView(title: title, checks: checks)
             }

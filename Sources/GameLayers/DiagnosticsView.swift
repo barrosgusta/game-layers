@@ -4,139 +4,159 @@ import SwiftUI
 struct RuntimePanel: View {
     let game: Game
     let model: LibraryModel
-    @Environment(\.scenePhase) private var phase
-    @State private var inspector = RuntimeInspector()
-    @Binding var report: LiveReport?
-    @State private var installed: [RuntimeItem]?
-    @State private var expanded = false
+    @Binding var inspecting: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private struct Refresh: Equatable {
-        let date: Date?
-        let active: Bool
-        let monitoring: Bool
-        let expanded: Bool
+    private func field(_ title: String, value: String, symbol: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(value).font(.headline).fixedSize(horizontal: false, vertical: true)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 
     var body: some View {
-        let key = Refresh(
-            date: model.refreshed, active: phase == .active, monitoring: model.monitoring, expanded: expanded)
-        SectionCard(title: "Runtime", symbol: "cpu") {
-            if let report = model.monitoring ? model.activity.reports[game.id] : report {
-                observation(report)
-            } else {
-                Text("Checking loaded libraries…").foregroundStyle(.secondary)
-            }
+        let summary = RuntimeSummary(game: game, report: model.report(for: game))
+        let confirmed = summary.status == .detected
+        SectionCard(title: "Graphics", symbol: "square.3.layers.3d") {
+            HStack(alignment: .top, spacing: 16) {
+                field(
+                    "Configured", value: game.renderer.rawValue, symbol: "slider.horizontal.3",
+                    color: .accentColor)
+                Divider()
+                field(
+                    "Loaded", value: summary.value,
+                    symbol: summary.warning
+                        ? "exclamationmark.triangle.fill"
+                        : confirmed ? "checkmark.circle.fill" : "circle.dashed",
+                    color: summary.warning ? .orange : confirmed ? .green : .secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: summary.status)
             Divider()
-            DisclosureGroup("Installed runtimes", isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(summary.explanation).foregroundStyle(summary.warning ? Color.orange : .secondary)
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button(inspecting ? "Hide Details" : "Details") { inspecting.toggle() }.buttonStyle(.link)
+                    .fixedSize()
+                    .accessibilityLabel(inspecting ? "Hide runtime inspector" : "Show runtime inspector")
+            }
+        }
+    }
+}
+
+extension LibraryModel {
+    // Owned by the selected detail, independent of inspector visibility and column count.
+    func observe(_ game: Game, active: Bool) async {
+        guard !monitoring else { return }
+        let inspector = RuntimeInspector()
+        let shared = inventory.games.contains { $0.id != game.id && $0.executable == game.executable }
+        repeat {
+            let previous = report(for: game)?.state
+            let result = await inspector.observe(game, sharedExecutable: shared)
+            guard !Task.isCancelled, !monitoring, self.game?.id == game.id else { return }
+            if report(for: game) != result {
+                observation = (game.id, game.executable, result)
+                if case .matched = previous, result.state == .idle, !busy {
+                    reload()
+                } else if case .matched = result.state, previous == .idle, !game.running, !busy {
+                    reload()
+                }
+            }
+            guard active else { break }
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+        } while !Task.isCancelled
+    }
+}
+
+struct GameInspector: View {
+    let game: Game
+    let model: LibraryModel
+    @State private var installed: [RuntimeItem]?
+    @State private var showPaths = false
+    @State private var showInstalled = true
+    var body: some View {
+        let report = model.report(for: game)
+        Form {
+            Section("Installation") {
+                info("Bottle", game.bottle.name)
+                info("Executable", game.exe)
+                if let id = game.steamID { info("Steam app", id) }
+                if !game.build.isEmpty { info("Build", game.build) }
+                info("MSync", game.bottle.msync ? "On" : "Off")
+                if !game.display.isEmpty { info("Display", game.display) }
+                Button("Run Checks") { model.check(game) }.disabled(model.busy)
+            }
+            Section("Graphics") {
+                info(
+                    "Bottle setting",
+                    game.bottle.preference == .other
+                        ? game.bottle.rawPreference : game.bottle.preference.rawValue)
+                info("Configured", game.renderer.rawValue)
+                Text(game.evidence).font(.callout).foregroundStyle(.secondary)
+                info("Loaded", RuntimeSummary(game: game, report: report).value)
+                if let report, case .matched(let pid) = report.state {
+                    info("Process ID", String(pid))
+                    if let metal = report.metal { info("D3DMetal", metal) }
+                    if let wine = report.wine { info("Wine", wine) }
+                    if !report.modules.isEmpty {
+                        info("Mapped files", report.modules.joined(separator: ", "))
+                    }
+                }
+            }
+            Section {
+                DisclosureGroup("Installed runtimes", isExpanded: $showInstalled) {
                     if let installed {
-                        if installed.isEmpty { Text("No supported runtime found in the standard folders.") }
+                        if installed.isEmpty {
+                            Text("No runtime found in standard folders.").foregroundStyle(.secondary)
+                        }
                         ForEach(installed) { item in
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(item.name).fontWeight(.medium)
-                                ForEach(item.components, id: \.self) { component in
-                                    Text(component).font(.callout).foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
+                                ForEach(item.components, id: \.self) {
+                                    Text($0).foregroundStyle(.secondary).font(.callout)
                                 }
-                            }
+                            }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).textSelection(.enabled)
+                }
+                DisclosureGroup("Local paths", isExpanded: $showPaths) {
+                    info("Game folder", game.folder.path)
+                    if let cache = game.cache { info("Shader cache", cache.path) }
+                    info("Backups", model.inventory.settings.backupRoot.path)
+                }
             }
-        }.task(id: key) {
-            let shared = model.inventory.games.contains {
-                $0.id != game.id && $0.executable == game.executable
-            }
-            if key.expanded {
-                let items = await inspector.installed(for: game)
+        }.formStyle(.grouped).accessibilityLabel("Game inspector")
+            .task(id: model.refreshed) {
+                let items = await RuntimeInspector().installed(for: game)
                 guard !Task.isCancelled else { return }
                 installed = items
             }
-            guard !key.monitoring else { return }
-            repeat {
-                let result = await inspector.observe(game, sharedExecutable: shared)
-                guard !Task.isCancelled else { return }
-                if result != report {
-                    let previous = report
-                    report = result
-                    if let previous, case .matched = previous.state, result.state == .idle, !model.busy {
-                        // Pick up the new exit record and clear the library's running badge.
-                        model.reload()
-                    } else if case .matched = result.state, previous?.state == .idle, !game.running,
-                        !model.busy
-                    {
-                        model.reload()
-                    }
-                }
-                guard key.active else { break }
-                do { try await Task.sleep(for: .seconds(6)) } catch { return }
-            } while !Task.isCancelled
-        }
     }
 
-    @ViewBuilder
-    private func observation(_ report: LiveReport) -> some View {
-        switch report.state {
-        case .idle:
-            Label("Open the game to check its loaded graphics libraries.", systemImage: "play.circle")
-                .foregroundStyle(.secondary)
-        case .unavailable:
-            Label(
-                game.executable == nil
-                    ? "Choose an executable to inspect its runtime."
-                    : !game.present
-                        ? "Reconnect the game folder to inspect its runtime."
-                        : "Unable to verify the running executable. Try refreshing the library.",
-                systemImage: "questionmark.circle"
-            ).foregroundStyle(.secondary)
-        case .ambiguous:
-            Label(
-                "Multiple entries or processes match this executable. The runtime is uncertain.",
-                systemImage: "exclamationmark.triangle"
-            ).foregroundStyle(.orange)
-        case .matched(let pid):
-            let layers = report.layers.map(\.rawValue).joined(separator: " + ")
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Label(
-                        layers.isEmpty ? "No recognized graphics layer" : "Loaded · " + layers,
-                        systemImage: "waveform.path.ecg"
-                    )
-                    .fontWeight(.medium)
-                    Spacer()
-                    Text("PID \(String(pid))").monospacedDigit().foregroundStyle(.secondary)
-                }
-                if let metal = report.metal { Text("D3DMetal " + metal) }
-                if let wine = report.wine { Text("Wine " + wine) }
-                if !report.modules.isEmpty {
-                    Text("Loaded files · " + report.modules.joined(separator: ", "))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if report.layers.count > 1 {
-                    Text("Several layers are loaded. The active renderer is uncertain.").foregroundStyle(
-                        .secondary)
-                } else if let actual = report.layers.first, actual != game.renderer,
-                    ![Renderer.auto, .other, .azimuth].contains(game.renderer)
-                {
-                    Label(
-                        "Loaded libraries differ from the configuration.",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .foregroundStyle(.orange)
-                }
-            }.textSelection(.enabled)
-                .help(
-                    "Checks mapped files approximately every six seconds. Loaded files may include support libraries."
-                )
-        }
+    private func info(_ label: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(label).foregroundStyle(.secondary).fixedSize()
+                Spacer()
+                Text(value).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                Text(value).fixedSize(horizontal: false, vertical: true)
+            }
+        }.textSelection(.enabled).accessibilityElement(children: .combine)
     }
 }
 
 struct ExitHistory: View {
     let sessions: [Session]
+    @State private var expanded = false
 
     var body: some View {
         SectionCard(title: "Recent Exits", symbol: "clock.arrow.circlepath") {
@@ -148,33 +168,42 @@ struct ExitHistory: View {
                 }
                 Divider()
             }
-            ForEach(Array(sessions.enumerated()), id: \.offset) { index, row in
-                if index > 0 { Divider() }
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: row.clean ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+            let failed = sessions.filter { !$0.clean }.count
+            let summary = failed == 0 ? "All clean" : "\(failed) with errors"
+            DisclosureGroup(
+                "\(sessions.count) \(sessions.count == 1 ? "record" : "records") · \(summary)",
+                isExpanded: $expanded
+            ) {
+                ForEach(Array(sessions.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Divider() }
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(
+                            systemName: row.clean ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                        )
                         .foregroundStyle(row.clean ? Color.green : Color.orange)
                         .accessibilityLabel(row.clean ? "Success" : "Warning")
-                    VStack(alignment: .leading, spacing: 4) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 10) {
-                                Text(row.time).monospacedDigit().fixedSize()
-                                Spacer(minLength: 4)
-                                Text(row.detail).fixedSize()
-                                Text(row.code).monospaced().fixedSize()
+                        VStack(alignment: .leading, spacing: 4) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    Text(row.time).monospacedDigit().fixedSize()
+                                    Spacer(minLength: 4)
+                                    Text(row.detail).fixedSize()
+                                    Text(row.code).monospaced().fixedSize()
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(row.time).monospacedDigit()
+                                    Text(row.detail)
+                                    Text(row.code).monospaced()
+                                }
                             }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(row.time).monospacedDigit()
-                                Text(row.detail)
-                                Text(row.code).monospaced()
-                            }
+                            Text(metadata(row)).font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(metadata(row)).font(.caption).foregroundStyle(.secondary)
-                    }
-                }.font(.callout).textSelection(.enabled)
+                    }.font(.callout).textSelection(.enabled)
+                }
             }
         }
-    }
 
+    }
     private func metadata(_ row: Session) -> String {
         var text = row.sources.joined(separator: " + ")
         if let seconds = row.seconds {

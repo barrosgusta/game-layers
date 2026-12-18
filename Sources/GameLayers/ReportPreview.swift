@@ -2,8 +2,7 @@ import GameLayersCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct ReportPreview: View, Identifiable {
-    let id = UUID()
+struct ReportPreview: View {
     let markdown: String
     @Environment(\.dismiss) private var dismiss
     @State private var exporting = false

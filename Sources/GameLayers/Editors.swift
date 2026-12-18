@@ -143,6 +143,9 @@ struct LocationsView: View {
                     "Observe all library games from the menu bar. Completed sessions stay on this Mac. Quitting stops monitoring."
                 )
                 .font(.callout).foregroundStyle(.secondary)
+                if let problem = model.monitorError {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
                 Button("Clear Session History…", role: .destructive) { clearing = true }
                     .alert("Clear observed sessions for all games?", isPresented: $clearing) {
                         Button("Clear History", role: .destructive) { model.clearSessions() }

@@ -12,13 +12,13 @@ extension LibraryModel {
         if monitoring, polling == nil { startMonitoring() }
     }
 
-    // An explicit closure also works with Swift 6.1's actor-isolated binding setters.
     var monitoringBinding: Binding<Bool> {
         Binding(get: { self.monitoring }, set: { self.setMonitoring($0) })
     }
 
     func setMonitoring(_ enabled: Bool) {
         guard enabled != monitoring else { return }
+        observation = nil
         monitoring = enabled
         UserDefaults.standard.set(enabled, forKey: "monitorSessions")
         if enabled {
@@ -113,42 +113,27 @@ struct SessionPanel: View {
 
     var body: some View {
         let rows = model.activity.history[game.id] ?? []
-        SectionCard(title: "Sessions", symbol: "clock") {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Monitor in Background").fontWeight(.medium)
-                    Text(
-                        model.monitoring
-                            ? "Monitoring all games while Game Layers is open."
-                            : "Keep the last 20 observed sessions per game on this Mac."
-                    )
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        let current = model.activity.running[game.id]
+        if !rows.isEmpty || current != nil {
+            SectionCard(title: "Sessions", symbol: "clock") {
+                if let current { row(current, running: true) }
+                if let latest = rows.first {
+                    if current != nil { Divider() }
+                    row(latest, running: false)
                 }
-                Spacer()
-                Toggle(
-                    "Monitor in Background",
-                    isOn: model.monitoringBinding
-                )
-                .labelsHidden().toggleStyle(.switch).help("Monitor all games while Game Layers is open")
-            }
-            if let error = model.monitorError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-            if let current = model.activity.running[game.id] {
-                Divider()
-                row(current, running: true)
-            }
-            ForEach(rows.prefix(expanded ? 20 : 2)) { item in
-                Divider()
-                row(item, running: false)
-            }
-            if rows.count > 2 {
-                Button(expanded ? "Show Less" : "Show All \(rows.count) Sessions") { expanded.toggle() }
-                    .buttonStyle(.link)
+                if rows.count > 1 {
+                    DisclosureGroup("Earlier sessions (\(rows.count-1))", isExpanded: $expanded) {
+                        ForEach(rows.dropFirst()) { item in
+                            Divider()
+                            row(item, running: false)
+                        }
+                    }
+                }
             }
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private func row(_ item: PlaySession, running: Bool) -> some View {
         let layers = item.layers.map(\.rawValue).joined(separator: " + ")
         let versions = [item.wine.map { "Wine " + $0 }, item.metal.map { "D3DMetal " + $0 }].compactMap { $0 }
@@ -157,6 +142,8 @@ struct SessionPanel: View {
                 Text(layers.isEmpty ? "Layer unknown" : layers).fontWeight(.medium)
                 Spacer()
                 Text(item.elapsed).monospacedDigit()
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(item.duration)))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: item.duration)
             }.foregroundStyle(.primary)
             ViewThatFits(in: .horizontal) {
                 HStack {

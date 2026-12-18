@@ -1,167 +1,102 @@
-import Foundation
 import GameLayersCore
 import SwiftUI
-
-private actor Artwork {
-    static let shared = Artwork()
-    func header(_ game: Game) -> Data? {
-        guard let id = game.steamID, let steam = game.steam else { return nil }
-        let root = steam.appending(path: "appcache/librarycache")
-        for relative in [id + "/header.jpg", id + "_header.jpg"] {
-            let path = root.appending(path: relative)
-            guard let values = try? path.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
-                values.isRegularFile == true, (values.fileSize ?? 0) <= 4_000_000
-            else { continue }
-            if let data = try? Data(contentsOf: path) { return data }
-        }
-        return nil
-    }
-}
-
-private struct Cover: View {
-    let game: Game
-    @State private var image: NSImage?
-    var body: some View {
-        Group {
-            if let image {
-                Image(nsImage: image).resizable().scaledToFill()
-            } else {
-                let color: Color =
-                    game.renderer == .d9mt ? .indigo : game.renderer == .azimuth ? .orange : .teal
-                ZStack {
-                    Rectangle().fill(color.gradient)
-                    Image(systemName: "gamecontroller.fill").font(.system(size: 34)).foregroundStyle(.white)
-                }
-            }
-        }.frame(width: 154, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
-            .accessibilityHidden(true)
-            .task(id: game.id) {
-                if let data = await Artwork.shared.header(game), !Task.isCancelled {
-                    image = NSImage(data: data)
-                }
-            }
-    }
-}
 
 struct GameView: View {
     let game: Game
     let model: LibraryModel
+    @Binding var inspecting: Bool
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var snapshotID: String?
     @State private var restoring: Snapshot?
-    @State private var liveReport: LiveReport?
-    @State private var export: ReportPreview?
     @State private var switching = false
+    @State private var wide = false
+
+    private struct ObservationKey: Equatable {
+        let date: Date?
+        let active: Bool
+        let monitoring: Bool
+        let executable: URL?
+    }
+
     private var backup: Snapshot? { game.snapshots.first { $0.id == snapshotID } ?? game.snapshots.first }
-    private var running: Bool { game.running || model.activity.running[game.id] != nil }
-    private var status: String {
-        !game.present
-            ? "Offline"
-            : running ? "Running" : game.executable == nil ? "Choose executable" : "Installed"
+    private var running: Bool {
+        if case .matched = model.report(for: game)?.state { return true }
+        return game.running || model.activity.running[game.id] != nil
     }
     private var cacheLocked: Bool {
         running || !game.present || !model.inventory.backupsOnline || model.busy
     }
-    private var statusIcon: String {
-        if !game.present { return "externaldrive.badge.exclamationmark" }
-        if game.executable == nil { return "questionmark.circle" }
-        return running ? "play.circle.fill" : "checkmark.circle"
+    private var feedback: Message? {
+        model.backupFeedback?.gameID == game.id ? model.backupFeedback?.message : nil
     }
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(game.title).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Image(systemName: statusIcon)
-                    .foregroundStyle(game.present && game.executable != nil ? Color.green : Color.orange)
-                    .accessibilityHidden(true)
-                Text(status + " · " + (game.isCustom ? "Custom entry" : "Steam"))
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }.foregroundStyle(.secondary).font(.callout)
+
+    var body: some View {
+        let key = ObservationKey(
+            date: model.refreshed, active: phase == .active, monitoring: model.monitoring,
+            executable: game.executable)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                GameBanner(game: game, running: running)
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(model.inventory.warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(
+                            .callout)
+                    }
+                    let layout =
+                        wide
+                        ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+                        : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                    layout {
+                        VStack(alignment: .leading, spacing: 18) {
+                            RuntimePanel(game: game, model: model, inspecting: $inspecting)
+                            installation
+                            if let mode = game.launcher {
+                                launcher(mode)
+                            } else if wide && !game.sessions.isEmpty {
+                                ExitHistory(sessions: game.sessions)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 18) {
+                            cache
+                            SessionPanel(game: game, model: model)
+                            if (!wide || game.launcher != nil) && !game.sessions.isEmpty {
+                                ExitHistory(sessions: game.sessions)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let refreshed = model.refreshed {
+                        Text("Refreshed \(refreshed.formatted(date:.omitted,time:.shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }.padding(22).frame(maxWidth: wide ? 1320 : 820, alignment: .leading).frame(
+                    maxWidth: .infinity)
+            }
+        }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width >= 784
+        } action: {
+            wide = $0
+        }
+        .task(id: key) { await model.observe(game, active: key.active) }
+    }
+
+    private var installation: some View {
+        SectionCard(title: "Installation", symbol: "shippingbox") {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 7) {
+                value("Bottle", game.bottle.name + (game.bottle.msync ? " · MSync" : ""))
+                value("Executable", game.exe)
+                if !game.display.isEmpty { value("Display", game.display) }
+            }.textSelection(.enabled)
+            if game.executable == nil {
+                Button("Choose Executable…") { model.sheet = .edit(game) }.disabled(model.busy)
+            }
         }
     }
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 21) {
-                HStack(spacing: 17) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 17) {
-                            Cover(game: game)
-                            heading.frame(minWidth: 208, alignment: .leading)
-                        }
-                        heading
-                    }
-                    Spacer(minLength: 1)
-                    Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
-                        export = ReportPreview(
-                            markdown: DiagnosticReport.markdown(
-                                game: game,
-                                live: model.monitoring ? model.activity.reports[game.id] : liveReport,
-                                history: model.activity.history[game.id] ?? [],
-                                appVersion: Bundle.main.object(
-                                    forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                                backupsOnline: model.inventory.backupsOnline))
-                    }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.primary).help(
-                        "Preview and export diagnostics")
-                    Menu("Game Options", systemImage: "ellipsis.circle") {
-                        Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }
-                            .disabled(!game.present)
-                        Button("Edit Entry…", systemImage: "pencil") { model.sheet = .edit(game) }
-                        Button("Copy Executable Path", systemImage: "doc.on.doc") {
-                            guard let path = game.executable else { return }
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(path.path, forType: .string)
-                        }.disabled(game.executable == nil)
-                    }.labelStyle(.iconOnly).fixedSize().menuIndicator(.hidden).menuStyle(.borderlessButton)
-                        .help("Game options")
-                }
-                if let warning = model.inventory.warnings.first {
-                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(
-                        .callout)
-                }
-                SectionCard(title: "Installation", symbol: "shippingbox") {
-                    Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 10) {
-                        value("Bottle", game.bottle.name + (game.bottle.msync ? " · MSync" : ""))
-                        value("Executable", game.exe)
-                        if let id = game.steamID {
-                            value("Steam", "App " + id + (game.build.isEmpty ? "" : " · Build " + game.build))
-                        }
-                        value("Configured", game.renderer.rawValue)
-                        if game.bottle.preference != game.renderer || game.renderer == .other {
-                            value(
-                                "Bottle setting",
-                                game.bottle.preference == .other
-                                    ? game.bottle.rawPreference : game.bottle.preference.rawValue)
-                        }
-                        if !game.display.isEmpty { value("Display", game.display) }
-                    }.textSelection(.enabled)
-                    Divider()
-                    HStack {
-                        Text(game.evidence).font(.callout).foregroundStyle(.secondary).fixedSize(
-                            horizontal: false, vertical: true)
-                        Spacer()
-                        if game.executable == nil {
-                            Button("Choose Executable…") { model.sheet = .edit(game) }.disabled(model.busy)
-                        } else {
-                            Button("Run Checks") { model.check(game) }.disabled(model.busy).buttonStyle(
-                                .borderedProminent)
-                        }
-                    }
-                }
-                RuntimePanel(game: game, model: model, report: $liveReport)
-                if let mode = game.launcher { launcher(mode) }
-                SessionPanel(game: game, model: model)
-                cache
-                if !game.sessions.isEmpty { ExitHistory(sessions: game.sessions) }
-                if let date = model.refreshed {
-                    Text("Refreshed \(date.formatted(date:.omitted,time:.shortened))").font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }.padding(26).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
-        }.sheet(item: $export) { $0 }
-    }
-    func value(_ key: String, _ text: String) -> some View {
+    private func value(_ label: String, _ text: String) -> some View {
         GridRow {
-            Text(key).foregroundStyle(.secondary)
-            Text(text).lineLimit(2).truncationMode(.middle)
+            Text(label).foregroundStyle(.secondary)
+            Text(text).lineLimit(2).truncationMode(.middle).help(text)
         }
     }
     func launcher(_ mode: LauncherState) -> some View {
@@ -227,8 +162,19 @@ struct GameView: View {
                 if !model.inventory.backupsOnline {
                     Text("Connect your backup drive or choose another folder in Settings.").foregroundStyle(
                         .secondary)
-                } else if game.running {
+                } else if running {
                     Text("Quit the game before managing the cache.").foregroundStyle(.secondary)
+                }
+                if let feedback {
+                    Label {
+                        Text(feedback.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            .transition(.symbolEffect(.appear))
+                    }.transition(.opacity).task(id: feedback.id) {
+                        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                        if model.backupFeedback?.message.id == feedback.id { model.backupFeedback = nil }
+                    }
                 }
                 if let restriction = game.restriction { Text(restriction).foregroundStyle(.orange) }
                 if let backup {
@@ -278,7 +224,7 @@ struct GameView: View {
             } else {
                 Text("Cache management is unavailable for this configuration.").foregroundStyle(.secondary)
             }
-        }
+        }.animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: feedback?.id)
     }
 }
 struct SectionCard<Content: View>: View {
@@ -291,7 +237,7 @@ struct SectionCard<Content: View>: View {
                 Text(title)
             } icon: {
                 Image(systemName: symbol).foregroundStyle(.tint)
-            }.font(.headline)
+            }.font(.headline).accessibilityAddTraits(.isHeader)
             GroupBox {
                 VStack(alignment: .leading, spacing: 12) { content }.frame(
                     maxWidth: .infinity, alignment: .leading
