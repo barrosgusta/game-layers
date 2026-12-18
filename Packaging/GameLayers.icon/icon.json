@@ -1,0 +1,92 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.07500,0.13000,0.33500,1.00000"
+  },
+  "groups": [
+    {
+      "name": "Controller",
+      "layers": [
+        {
+          "name": "controller",
+          "image-name": "controller.svg",
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.47
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Surface",
+      "layers": [
+        {
+          "name": "surface",
+          "image-name": "surface.svg",
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.47
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.18
+      }
+    },
+    {
+      "name": "Middle",
+      "layers": [
+        {
+          "name": "middle",
+          "image-name": "middle.svg",
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.47
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    },
+    {
+      "name": "Base",
+      "layers": [
+        {
+          "name": "base",
+          "image-name": "base.svg",
+          "glass": true
+        }
+      ],
+      "lighting": "individual",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.47
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.33
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

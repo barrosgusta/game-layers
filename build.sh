@@ -12,13 +12,18 @@ fi
 work=$(mktemp -d "$out/.packaging.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 export CLANG_MODULE_CACHE_PATH="$out/modules" TMPDIR="$work/tmp/"
-mkdir -p "$TMPDIR" "$work/GameLayers.iconset"
+mkdir -p "$TMPDIR"
+sdk=$(xcrun --sdk macosx --show-sdk-version)
+target=$(plutil -extract LSMinimumSystemVersion raw Packaging/Info.plist)
+export SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+# Pass both versions to ld. Some SwiftPM versions otherwise stamp the deployment target as the SDK.
+options=(-c release --scratch-path "$out/build" --sdk "$SDKROOT" -Xswiftc -warnings-as-errors
+    -Xlinker -platform_version -Xlinker macos -Xlinker "$target" -Xlinker "$sdk")
 if [[ "${LOCAL_STAGEIN:-0}" == 1 ]]; then
-    swift build -c release --scratch-path "$out/build" -Xswiftc -warnings-as-errors -Xswiftc -DLOCAL_STAGEIN
-else
-    swift build -c release --scratch-path "$out/build" -Xswiftc -warnings-as-errors
+    options+=(-Xswiftc -DLOCAL_STAGEIN)
 fi
-bin=$(swift build -c release --scratch-path "$out/build" --show-bin-path)
+swift build "${options[@]}"
+bin=$(swift build "${options[@]}" --show-bin-path)
 bundle="$work/Game Layers.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$bin/GameLayers" "$bundle/Contents/MacOS/GameLayers"
@@ -26,15 +31,17 @@ cp "$bin/GameLayers" "$bundle/Contents/MacOS/GameLayers"
 xcrun strip -S -x "$bundle/Contents/MacOS/GameLayers"
 cp Packaging/Info.plist "$bundle/Contents/"
 cp LICENSE "$bundle/Contents/Resources/LICENSE.txt"
-xcrun swiftc -swift-version 6 Tools/Icon.swift -o "$work/MakeIcon"
-"$work/MakeIcon" "$work/GameLayers.iconset"
-iconutil -c icns "$work/GameLayers.iconset" -o "$bundle/Contents/Resources/GameLayers.icns"
+xcrun actool --output-format human-readable-text --notices --warnings --platform macosx \
+    --minimum-deployment-target "$target" --target-device mac --app-icon GameLayers \
+    --output-partial-info-plist "$work/icon.plist" --compile "$bundle/Contents/Resources" \
+    "$PWD/Packaging/GameLayers.icon"
+/usr/libexec/PlistBuddy -c "Merge '$work/icon.plist'" "$bundle/Contents/Info.plist"
 plutil -lint "$bundle/Contents/Info.plist"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$bundle"
 else
     codesign --force --options runtime --sign - "$bundle"
 fi
-codesign --verify --deep --strict "$bundle"
+./Tools/verify-build.sh "$bundle"
 mv "$bundle" "$app"
 echo "Built $app"

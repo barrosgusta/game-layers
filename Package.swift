@@ -1,9 +1,9 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
     name: "GameLayers",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v27)],
     products: [.executable(name: "GameLayers", targets: ["GameLayers"])],
     targets: [
         .target(name: "GameLayersCore"),

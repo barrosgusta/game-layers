@@ -15,7 +15,7 @@ concurrency:
 jobs:
   verify:
     name: Library, shader caches and macOS app
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 15
 
     steps:
@@ -33,7 +33,7 @@ jobs:
         run: |
           ./build.sh
           app="dist/Game Layers.app"
-          codesign --verify --strict --deep "$app"
+          ./Tools/verify-build.sh "$app"
           cmp LICENSE "$app/Contents/Resources/LICENSE.txt"
           binary="$app/Contents/MacOS/GameLayers"
           if LC_ALL=C grep -aEq 'NFSHPR-launch\.py|stagein\.py|/usr/bin/python3|/Users/|/Volumes/' "$binary"; then
