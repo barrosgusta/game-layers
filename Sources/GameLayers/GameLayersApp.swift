@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("Compatibility Doctor…") {
+                        if let game = library.game { library.sheet = .doctor(game) }
+                    }
+                    .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(
+                        library.game == nil || library.busy)
                     Button("Run Checks") { if let game = library.game { library.check(game) } }
                         .disabled(library.game == nil || library.busy)
                     Button("Export Diagnostics…") { library.previewReport() }
@@ -49,11 +54,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 enum Sheet: Identifiable {
     case add
+    case doctor(Game)
     case checks(String, [Check])
     case edit(Game)
     case report(String)
     var id: String {
         switch self {
+        case .doctor: "doctor"
         case .add: "add"
         case .checks: "checks"
         case .edit: "edit"
@@ -80,7 +87,7 @@ enum Grouping: String, CaseIterable, Identifiable {
     }
 }
 @MainActor @Observable final class LibraryModel {
-    private let service = LibraryService()
+    let service = LibraryService()
     let monitor = SessionMonitor()
     @ObservationIgnored var polling: Task<Void, Never>?
     var monitoring = UserDefaults.standard.bool(forKey: "monitorSessions")
@@ -247,7 +254,8 @@ struct LibraryView: View {
                         Label("Add Your Games", systemImage: "gamecontroller")
                     } description: {
                         Text(
-                            "Choose a CrossOver Bottles folder to find Steam games, or add a Windows executable from a bottle."
+                            library.inventory.warnings.first
+                                ?? "Choose a CrossOver Bottles folder to find Steam games, or add a Windows executable from a bottle."
                         )
                     } actions: {
                         SettingsLink { Text("Choose Folders…") }
@@ -282,6 +290,7 @@ struct LibraryView: View {
         }
         .sheet(item: $library.sheet) { item in
             switch item {
+            case .doctor(let game): DoctorView(game: game, service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
             case .edit(let game): EntryEditor(model: library, game: game)

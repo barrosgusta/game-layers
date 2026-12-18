@@ -15,6 +15,11 @@ struct LibraryToolbar: CustomizableToolbarContent {
                 .help("Refresh library (⌘R)").disabled(model.busy)
         }
         ToolbarSpacer(.fixed)
+        ToolbarItem(id: "game.doctor") {
+            Button("Compatibility Doctor…", systemImage: "stethoscope") {
+                if let game = model.game { model.sheet = .doctor(game) }
+            }.disabled(model.game == nil || model.busy).help("Compatibility Doctor (⇧⌘D)")
+        }.visibilityPriority(.high)
         ToolbarItem(id: "game.check") {
             Button("Run Checks", systemImage: "checkmark.circle") {
                 if let game = model.game { model.check(game) }
@@ -49,6 +54,8 @@ struct GameActions: View {
     let model: LibraryModel
     let game: Game
     var body: some View {
+        Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
+            .disabled(model.busy)
         Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }.disabled(!game.present)
         Button("Edit Entry…", systemImage: "pencil") { model.sheet = .edit(game) }.disabled(model.busy)
         Button("Copy Executable Path", systemImage: "doc.on.doc") {
