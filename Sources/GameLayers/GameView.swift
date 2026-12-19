@@ -51,6 +51,7 @@ struct GameView: View {
                     layout {
                         VStack(alignment: .leading, spacing: 18) {
                             RuntimePanel(game: game, model: model, inspecting: $inspecting)
+                            PerformancePanel(game: game, model: model)
                             installation
                             if let mode = game.launcher {
                                 launcher(mode)

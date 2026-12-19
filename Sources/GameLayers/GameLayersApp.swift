@@ -23,6 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("FPS Control…") {
+                        if let game = library.game { library.sheet = .fps(game) }
+                    }.keyboardShortcut("l", modifiers: [.command, .shift])
+                        .disabled(
+                            library.game?.management.unreadable != false || library.busy
+                                || library.sheet != nil)
                     Button("Launch Game…") { library.launching = library.game }
                         .keyboardShortcut(.return, modifiers: .command)
                         .disabled(library.game.map { !library.canOpen($0) } ?? true)
@@ -88,6 +94,7 @@ enum Sheet: Identifiable {
     case checks(String, [Check])
     case edit(Game)
     case manage(Game)
+    case fps(Game)
     case report(String)
     var id: String {
         switch self {
@@ -99,6 +106,7 @@ enum Sheet: Identifiable {
         case .add: "add"
         case .checks: "checks"
         case .manage: "manage"
+        case .fps: "fps"
         case .edit: "edit"
         case .report: "report"
         }
@@ -142,6 +150,7 @@ enum Grouping: String, CaseIterable, Identifiable {
     var loaded = false
     var busy = false
     var launching: Game?
+    var lastLimitedLaunch: (id: String, profile: FPSProfile, date: Date)?
     var filters = LibraryFilters() { didSet { updateVisible() } }
     var query = "" { didSet { updateVisible() } }
     var selected: String?
@@ -371,6 +380,7 @@ struct LibraryView: View {
             case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
+            case .fps(let game): FPSControlView(game: game, model: library)
             case .manage(let game): ManagementView(game: game, model: library)
             case .edit(let game): EntryEditor(model: library, game: game)
             case .checks(let title, let checks): ChecksView(title: title, checks: checks)
@@ -395,6 +405,9 @@ struct LibraryView: View {
         } message: { game in
             Text(
                 "\(game.title) · \(game.bottle.name)\n\nOpen \(game.management.shortcut?.name ?? "shortcut") with macOS? The shortcut controls what starts."
+                    + (game.management.fps == nil
+                        ? ""
+                        : "\n\nThis ordinary shortcut skips the Game Layers FPS request. Use Performance for a limited launch.")
             )
         }
         .alert(
@@ -406,7 +419,7 @@ struct LibraryView: View {
             Button("Cancel", role: .cancel) {}
         } message: { game in
             Text(
-                "Remove \(game.title), its favorite, banner copy and shortcut link from Game Layers? Original files, saves, shortcuts and backups stay in place."
+                "Remove \(game.title), its favorite, FPS preference, banner copy and shortcut link from Game Layers? Original files, saves, shortcuts and backups stay in place."
             )
         }
     }
