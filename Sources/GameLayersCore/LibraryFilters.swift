@@ -35,6 +35,7 @@ package struct LibraryFilters: Hashable, Sendable {
 
     package func apply(_ games: [Game], query: String, running: Set<String>) -> [Game] {
         let words = query.split(whereSeparator: \.isWhitespace)
+        if words.isEmpty && self == LibraryFilters() { return games }
         return games.filter { game in
             if favorites && !game.management.favorite { return false }
             if backups && game.snapshots.isEmpty { return false }

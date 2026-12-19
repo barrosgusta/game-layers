@@ -33,19 +33,46 @@ struct History {
         var date: Date
         var row: Session
     }
-    let log: String
-    let ea: String
+    private let steamRows: [String: [String]]
+    private let eaRows: [String: [String]]
     let settings: Settings
     init(steam: URL, bottle: Bottle, settings: Settings) {
         self.init(
-            log: steam.appending(path: "logs/gameprocess_log.txt").text(limit: 2 << 20),
-            ea: bottle.root.appending(path: "drive_c/ProgramData/EA Desktop/Logs/EASteamLauncher.log").text(
-                limit: 2 << 20),
+            log: Self.recentText(steam.appending(path: "logs/gameprocess_log.txt")),
+            ea: Self.recentText(
+                bottle.root.appending(path: "drive_c/ProgramData/EA Desktop/Logs/EASteamLauncher.log")),
             settings: settings)
     }
+
+    static func recentText(_ url: URL, limit: Int = 2 << 20) -> String {
+        guard limit > 0, url.file, let file = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? file.close() }
+        do {
+            let size = try file.seekToEnd()
+            try file.seek(toOffset: size > UInt64(limit) ? size - UInt64(limit) : 0)
+            return String(decoding: try file.read(upToCount: limit) ?? Data(), as: UTF8.self)
+        } catch { return "" }
+    }
+
+    // Index each bounded log once per Steam installation. Preserve line order for PID reuse.
     init(log: String, ea: String = "", settings: Settings = Settings()) {
-        self.log = log
-        self.ea = ea
+        var steamRows = [String: [String]]()
+        for row in log.split(whereSeparator: \.isNewline) {
+            guard let marker = row.range(of: "AppID ") else { continue }
+            let tail = row[marker.upperBound...]
+            guard let end = tail.firstIndex(of: " ") else { continue }
+            let id = tail[..<end]
+            guard !id.isEmpty, id.utf8.allSatisfy({ (48...57).contains($0) }) else { continue }
+            steamRows[String(id), default: []].append(String(row))
+        }
+        var eaRows = [String: [String]]()
+        for row in ea.split(whereSeparator: \.isNewline) where row.contains("exit code=") {
+            let line = String(row)
+            guard let name = line.groups(#""exe"\s*:\s*"([^"]+)""#).first?.first else { continue }
+            eaRows[name.lowercased(), default: []].append(line)
+        }
+        self.steamRows = steamRows
+        self.eaRows = eaRows
         self.settings = settings
     }
 
@@ -55,6 +82,9 @@ struct History {
     }
 
     func sessions(_ id: String, exe: String, folder: URL? = nil) -> [Session] {
+        let steam = steamRows[id] ?? []
+        let ea = eaRows[exe.lowercased()] ?? []
+        guard !steam.isEmpty || !ea.isEmpty else { return [] }
         var events = [Event]()
         var active = [String: Date]()
         let date = DateFormatter()
@@ -71,8 +101,7 @@ struct History {
                     time: date.string(from: when), code: code, detail: detail,
                     sources: [source], seconds: duration.flatMap { $0 >= 0 ? $0 : nil }))
         }
-        for row in log.split(whereSeparator: \.isNewline) where row.contains("AppID " + id + " ") {
-            let line = String(row)
+        for line in steam {
             if let m = line.groups(#"adding PID (\d+) as a tracked process "+\s*([^"]+)""#).first {
                 active.removeValue(forKey: m[0])
                 if !line.contains(" --type=")
@@ -92,12 +121,8 @@ struct History {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let whole = ISO8601DateFormatter()
-        for row in ea.split(whereSeparator: \.isNewline)
-        where row.contains("exit code=") && row.contains(#""exe""#) {
-            let text = String(row)
-            guard let filename = text.groups(#""exe"\s*:\s*"([^"]+)""#).first?.first,
-                filename.lowercased() == exe.lowercased(),
-                let m = text.groups(#"\[([\d\-T:.]+Z)\].*?exit code=\[(-?\d+)\]"#).first,
+        for text in ea {
+            guard let m = text.groups(#"\[([\d\-T:.]+Z)\].*?exit code=\[(-?\d+)\]"#).first,
                 let code = Self.exit(m[1]), let when = iso.date(from: m[0]) ?? whole.date(from: m[0])
             else { continue }
             let neighbors = events.indices.filter { abs(events[$0].date.timeIntervalSince(when)) < 8 }
