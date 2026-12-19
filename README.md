@@ -2,16 +2,16 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
-back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver or set a per-game [FPS target](#fps-control).
+back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control) or manage [display settings](#display-management).
 
 [Roadmap](ROADMAP.md) · [Release checks](RELEASING.md)
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.10.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.10.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.11.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.11.0-beta.1)
 
-The **v0.10.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.11.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -67,6 +67,43 @@ Select a game and choose **Manage Game** (⇧⌘M) below its banner, in the Libr
 - **Launch shortcuts** — Choose an existing CrossOver game shortcut (.app) for the selected bottle, often in the CrossOver folder inside your user Applications folder. Save, then click **Launch** or press ⌘Return and confirm the app to open. **Unlink** removes the association. Adding a game or choosing its Windows executable never launches it.
 
 Choose only shortcuts you trust. The app checks the CrossOver Menu Helper layout, bottle name, explicit Steam IDs when recognizable, and the saved metadata and executable fingerprints. A shortcut can delegate to a separate file or launcher. Verify the target yourself, especially with multiple Steam accounts. If the app, bottle or executable path changes, review and link the shortcut again. Opening a shortcut hands it to macOS. Check the inspector or the game itself to verify what started.
+
+## Display management
+
+Choose a game and open **Display Settings** in the game view, Library menu or context menu. The keyboard shortcut is **⇧⌘V**. Opening the editor only reads settings. The **Game** and **Bottle HiDPI** tabs apply separately.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/display-dark.png">
+  <img src="docs/screenshots/display-light.png" width="580" alt="Display Settings for fictional Coastline Rally showing 1920 by 1080 borderless, VSync on and a previous windowed configuration available to restore.">
+</picture>
+
+### Game
+
+1. Quit the game, Windows Steam and EA. Click **Refresh** to reread the profile. Refresh discards the preview.
+2. Choose **Fullscreen**, **Windowed** or **Borderless**. Enter a width and height in pixels, or use **Presets**. Connected screens offer logical sizes and, where scaled, backing pixel sizes. These describe the current macOS desktop and can differ from the panel’s native pixel dimensions.
+3. Set **VSync** if the profile supports it. Review the proposed values, choose **Apply** and confirm the change. The editor warns when a profile uses the Mac’s Documents folder. Other installations sharing that file will also see the change.
+4. Relaunch the game to check the result. Borderless mode can use the desktop size. Games, launchers and cloud sync can override saved settings.
+
+| Game | Settings file | Supported edits |
+| --- | --- | --- |
+| Need for Speed Hot Pursuit Remastered | config.NFS11Save | Resolution, display mode and VSync |
+| Need for Speed Heat and Unbound | PROFILEOPTIONS_profile | Resolution, fullscreen mode and VSync. Render scale stays unchanged. |
+| Red Dead Redemption 2 | system.xml | Resolution, window mode and VSync. The separate windowed dimensions are preserved when editing fullscreen. |
+| Elden Ring | GraphicsConfig.xml | Window mode and its own resolution. Each mode keeps separate dimensions. |
+
+The editor recognizes these Steam app IDs and the corresponding standalone game executables. It requires an existing, unambiguous profile inside the chosen bottle’s Windows user folders or a recognized Documents mapping. If a profile is missing, save the options in the game first. Unknown, duplicated or malformed settings stay read-only. Use in-game controls for other titles. The editor leaves save progress, mods, launch options, display refresh rates and macOS display settings alone.
+
+### Bottle HiDPI
+
+**This switch affects every Windows app in the bottle.** Check the bottle name and number of library entries first. Quit CrossOver and all Wine sessions before applying or restoring a change. Enabling HiDPI can expose higher resolutions. A game can also draw its interface too small. [CodeWeavers describes High Resolution Mode](https://support.codeweavers.com/en_US/advanced-settings-in-crossover-mac-26).
+
+Game Layers reads the [Wine Mac driver](https://github.com/wine-mirror/wine/blob/master/dlls/winemac.drv/macdrv_main.c) section in the bottle’s user.reg. It changes only RetinaMode. **Default** means the key was absent in a recognized section. If the section is missing or unrecognized, use CrossOver’s own controls. A bottle can have HiDPI controls even when a game has no supported display profile.
+
+### Restore a previous change
+
+Each confirmed change saves one local backup of the prior display values, verifies the new file and updates the library. **Restore Previous** puts back the last saved values and keeps unrelated settings. A restore also saves the values it replaces. If an external change affects the tracked fields, restore is disabled. Refresh and review before making a new edit. Keep separate backups of games and bottles.
+
+Compatibility Doctor, Known Good and play tests show saved display evidence. An older reference can show differences as newly recognized values become available. A verified write only confirms the saved file. Check fullscreen behavior, scaling and VSync in the game.
 
 ## FPS Control
 
@@ -133,7 +170,7 @@ Select a game and choose **Library → Compatibility Doctor** (⇧⌘D), the ste
 </picture>
 
 - **Graphics and exits** combine the inspector’s loaded libraries with local proxy candidates, selected Wine DLL overrides and recent game exits. A local DLL can belong to a mod. Check its origin before making changes. Several loaded graphics libraries leave the active renderer uncertain.
-- **Steam and display** show how many local profiles have launch options for this game and which display settings are saved for supported games. The Doctor cannot identify the active Steam account. Hot Pursuit Remastered shows the saved DisplayMode number and VSync setting when available.
+- **Steam and display** show how many local profiles have launch options for this game and which display settings are saved for supported games. The Doctor cannot identify the active Steam account. The Display Settings editor shows the mode code and VSync setting when available.
 - **Storage and shader backups** distinguish blocked backups from those that need review. For a USB device that macOS can associate with the game volume, the Doctor shows the negotiated link and flags USB 2.0 or slower. This describes the connection only. No speed test runs. A disconnected mapped library can disappear from the game list. Reconnect it and refresh the library with ⌘R.
 
 ### Compatibility profiles
@@ -235,6 +272,8 @@ The build script compiles the layered icon with the Xcode asset compiler and che
 ## Privacy and distribution
 
 The **Game Management** folder beside Library.json holds per-entry favorites, FPS targets and launch fingerprints, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite, FPS preference and shortcut link. The original files stay in place.
+
+The **Display Backups** folder beside Library.json holds the previous and replacement display values and a hash identifying the target file. It excludes raw paths, unrelated options, registry contents and user names. Display backups stay out of diagnostic exports.
 
 RuntimeCheckpoint.json sits beside Library.json. It stores component versions, fingerprints, source categories and hashed locations. It excludes app names, game titles, raw paths, Steam options and notes. Diagnostic exports omit the checkpoint. Runtime Manager uses a temporary network session for the manual CrossOver check. It sends no account, path, fingerprint or installed version to the feed.
 

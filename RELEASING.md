@@ -32,6 +32,14 @@ Use a disposable library with a repeated Steam ID across two bottles, a custom g
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
 
+## Verify display management
+
+Check ⇧⌘V with a disposable library and copies of supported profiles. Review both appearances, window modes, independent resolution slots, invalid dimensions, connected display presets and VSync availability. Confirm that preview and cancellation leave every file untouched. Apply a change, reopen the library and restore. Compare bytes including encoding, BOM, line endings and unrelated fields. Verify the original profiles and saves remain unchanged.
+
+Test stale and competing edits, damaged backups, shared Documents, duplicate users, symbolic links, hard links, unavailable drives and running clients. Ensure no ordinary display change writes a registry. Check that display backups contain only the target fingerprint and display values. Confirm that restoring a previous change preserves unrelated edits.
+
+Use an isolated Wine bottle for HiDPI. Check the scope warning and the running-session guard. Test an explicit RetinaMode value and inheritance in a recognized Mac driver section. Use a simple DPI-aware Windows program to read the desktop size before, after and following restoration. Distinguish a confirmed settings write or reported desktop size from in-game behavior. Keep all real profiles, registry files and probes out of the repository.
+
 ## Verify FPS Control
 
 Use a disposable CrossOver bottle and a synthetic rendering executable. Choose a target with ⇧⌘L, save, rescan and confirm the same layer, runtime and limit are selected. Verify that the executable receives the expected setting only on an explicitly confirmed limited launch. Check queued frame settings separately on a compatible build. Record target delivery and observed presentation timing separately. Clear the preference and compare the game files, bottle configuration, shortcut and Steam options before and after.

@@ -12,6 +12,11 @@ Game Layers helps people run and troubleshoot games on Apple silicon. The beta m
 | 0.8.0 | Game management | Favorites, artwork, library filters and launch shortcuts |
 | 0.9.0 | Release readiness | Onboarding, hardware checks, manual update checks and drag-to-Applications disk images |
 | 0.10.0 | [FPS Control](README.md#fps-control) | Per-game targets, conflict detection, launch-time graphics layer settings and optional low latency on supported builds |
+| 0.11.0 | [Display management](README.md#display-management) | Resolution, fullscreen, windowed and borderless modes, VSync where supported, bottle-wide HiDPI and restore |
+
+## Display validation
+
+Check each title with a copied profile. Confirm saved values, actual window behavior, image scaling, VSync and a clean relaunch separately. Test both built-in and external displays. The first beta covers Hot Pursuit Remastered, Heat, Unbound, Red Dead Redemption 2 and Elden Ring. Expand the supported formats as real configurations become available. HiDPI follows the scope of the Wine Mac driver and affects the entire bottle.
 
 ## FPS Control validation
 
@@ -33,7 +38,6 @@ These are test priorities. Inclusion does not establish compatibility. Further F
 
 | Target | Focus | Planned work |
 | --- | --- | --- |
-| 0.11.0 | Display management | Resolution, HiDPI overrides, fullscreen, borderless mode and VSync per game |
 | 0.12.0 | Advanced configuration | MSync, graphics layers, DLL overrides, environment variables and launch options with previews, backups and rollback |
 | 0.13.0 | Advanced diagnostics | Group macOS crash reports, identify faulting modules and compare regressions across builds |
 | 0.14.0 | Expanded library | Native macOS games, MacNativeGames and additional Wine environments |
