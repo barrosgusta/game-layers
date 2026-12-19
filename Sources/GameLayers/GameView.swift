@@ -88,9 +88,8 @@ struct GameView: View {
                 value("Executable", game.exe)
                 if !game.display.isEmpty { value("Display", game.display) }
             }.textSelection(.enabled)
-            Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
-                .buttonStyle(.link).disabled(model.busy).help(
-                    "Review findings and compare with a known-good configuration")
+            Divider()
+            ProfileLink(game: game, model: model)
             if game.executable == nil {
                 Button("Choose Executable…") { model.sheet = .edit(game) }.disabled(model.busy)
             }

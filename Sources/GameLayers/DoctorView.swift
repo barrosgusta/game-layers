@@ -1,12 +1,14 @@
 import GameLayersCore
 import SwiftUI
 
+enum DoctorPage { case findings, profile, knownGood }
+
 struct DoctorView: View {
     let game: Game
     let service: LibraryService
     @Environment(\.dismiss) private var dismiss
     @State private var report: DoctorReport?
-    @State private var comparing = false
+    @State var page: DoctorPage
     @State private var busy = false
     @State private var error: String?
     @State private var editing = false
@@ -26,21 +28,28 @@ struct DoctorView: View {
                     .labelStyle(.iconOnly).help("Read the current configuration again").disabled(busy)
             }.padding(.horizontal, 22).padding(.vertical, 16)
             if let report {
-                Picker("Doctor view", selection: $comparing) {
-                    Text("Findings").tag(false)
+                Picker("Doctor view", selection: $page) {
+                    Text("Findings").tag(DoctorPage.findings)
+                    Text("Profile").tag(DoctorPage.profile)
                     Text(report.changes.isEmpty ? "Known Good" : "Known Good (\(report.changes.count))").tag(
-                        true)
+                        DoctorPage.knownGood)
                 }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.bottom, 14)
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if comparing {
-                            comparison(report)
-                        } else {
-                            DoctorFindings(report: report)
+                        if let error {
+                            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        }
+                        switch page {
+                        case .findings: DoctorFindings(report: report)
+                        case .profile:
+                            ProfileView(report: report, page: $page, locked: busy || error != nil) { change in
+                                Task { await updateProfile(report, change: change) }
+                            }
+                        case .knownGood: comparison(report)
                         }
                     }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
-                }.id(comparing)
+                }.id(page)
             } else if let error {
                 ContentUnavailableView(
                     "Doctor Unavailable", systemImage: "exclamationmark.triangle",
@@ -88,7 +97,6 @@ struct DoctorView: View {
     }
 
     @ViewBuilder private func comparison(_ report: DoctorReport) -> some View {
-        if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         if let problem = report.snapshotError {
             Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         } else {
@@ -145,34 +153,6 @@ struct DoctorView: View {
         }
     }
 
-    private func configurationTable(_ rows: [ConfigurationRow], compare: Bool) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 9) {
-            if compare {
-                GridRow {
-                    Text("Setting")
-                    Text("Known good")
-                    Text("Current")
-                }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                Divider().gridCellUnsizedAxes(.horizontal)
-            }
-            ForEach(rows) { row in
-                GridRow {
-                    Text(row.id.rawValue).foregroundStyle(.secondary)
-                    if compare {
-                        Text(row.label(row.before ?? "Unknown")).frame(
-                            maxWidth: .infinity, alignment: .leading)
-                    }
-                    Text(row.label(row.current)).fontWeight(compare ? .medium : .regular)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
-                    .accessibilityLabel(
-                        compare
-                            ? "\(row.id.rawValue), known good \(row.label(row.before ?? "Unknown")), current \(row.label(row.current))"
-                            : "\(row.id.rawValue), \(row.label(row.current))")
-            }
-        }.textSelection(.enabled)
-    }
-
     private func refresh() async {
         guard !busy else { return }
         busy = true
@@ -181,6 +161,17 @@ struct DoctorView: View {
         do { report = try await service.diagnose(game) } catch {
             report = nil
             self.error = (error as? Problem)?.errorDescription ?? "Check library access and refresh."
+        }
+    }
+
+    private func updateProfile(_ reviewed: DoctorReport, change: ProfileChange) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do { report = try await service.updateProfile(for: game, reviewed: reviewed, change: change) } catch {
+            self.error =
+                (error as? Problem)?.errorDescription
+                ?? "Couldn’t verify the test history. Refresh to check its status."
         }
     }
 
@@ -277,4 +268,34 @@ private struct SnapshotEditor: View {
             }
         }.padding(22).frame(width: 450)
     }
+}
+
+@MainActor func configurationTable(_ rows: [ConfigurationRow], compare: Bool, previous: String = "Known good")
+    -> some View
+{
+    Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 9) {
+        if compare {
+            GridRow {
+                Text("Setting")
+                Text(previous)
+                Text("Current")
+            }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
+            Divider().gridCellUnsizedAxes(.horizontal)
+        }
+        ForEach(rows) { row in
+            GridRow {
+                Text(row.id.rawValue).foregroundStyle(.secondary)
+                if compare {
+                    Text(row.label(row.before ?? "Unknown")).frame(
+                        maxWidth: .infinity, alignment: .leading)
+                }
+                Text(row.label(row.current)).fontWeight(compare ? .medium : .regular)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+                .accessibilityLabel(
+                    compare
+                        ? "\(row.id.rawValue), \(previous) \(row.label(row.before ?? "Unknown")), current \(row.label(row.current))"
+                        : "\(row.id.rawValue), \(row.label(row.current))")
+        }
+    }.textSelection(.enabled)
 }

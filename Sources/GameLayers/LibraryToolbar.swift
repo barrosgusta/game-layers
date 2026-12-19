@@ -54,6 +54,8 @@ struct GameActions: View {
     let model: LibraryModel
     let game: Game
     var body: some View {
+        Button("Compatibility Profile…", systemImage: "checklist") { model.sheet = .doctor(game, .profile) }
+            .disabled(model.busy)
         Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
             .disabled(model.busy)
         Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }.disabled(!game.present)

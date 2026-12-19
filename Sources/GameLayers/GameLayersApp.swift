@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("Compatibility Profile…") {
+                        if let game = library.game { library.sheet = .doctor(game, .profile) }
+                    }
+                    .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(
+                        library.game == nil || library.busy)
                     Button("Compatibility Doctor…") {
                         if let game = library.game { library.sheet = .doctor(game) }
                     }
@@ -54,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 enum Sheet: Identifiable {
     case add
-    case doctor(Game)
+    case doctor(Game, DoctorPage = .findings)
     case checks(String, [Check])
     case edit(Game)
     case report(String)
@@ -290,7 +295,7 @@ struct LibraryView: View {
         }
         .sheet(item: $library.sheet) { item in
             switch item {
-            case .doctor(let game): DoctorView(game: game, service: library.service)
+            case .doctor(let game, let page): DoctorView(game: game, service: library.service, page: page)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
             case .edit(let game): EntryEditor(model: library, game: game)
