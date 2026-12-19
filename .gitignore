@@ -2,6 +2,7 @@
 .swiftpm/
 DerivedData/
 dist/
+dist-release.*/
 .DS_Store
 *.app/
 *.dmg

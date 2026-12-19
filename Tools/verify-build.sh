@@ -6,6 +6,17 @@ binary="$app/Contents/MacOS/GameLayers"
 sdk=$(xcrun --sdk macosx --show-sdk-version)
 minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
 
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+tag=$(plutil -extract GameLayersReleaseTag raw "$app/Contents/Info.plist")
+number='(0|[1-9][0-9]{0,8})'
+if [[ ! "$version" =~ ^$number\.$number\.$number$ ]] ||
+    [[ "$tag" != "v$version" && ! "$tag" =~ ^v$number\.$number\.$number-beta\.[1-9][0-9]{0,8}$ ]] ||
+    [[ "${tag%-beta.*}" != "v$version" ]]; then
+    echo "Release tag and bundle version disagree." >&2
+    exit 1
+fi
+echo "Game Layers $tag"
+
 codesign --verify --strict --deep "$app"
 test -s "$app/Contents/Resources/Assets.car"
 test -s "$app/Contents/Resources/GameLayers.icns"

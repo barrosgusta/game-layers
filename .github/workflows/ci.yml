@@ -32,11 +32,4 @@ jobs:
       - name: Build and inspect the public application
         run: |
           ./build.sh
-          app="dist/Game Layers.app"
-          ./Tools/verify-build.sh "$app"
-          cmp LICENSE "$app/Contents/Resources/LICENSE.txt"
-          binary="$app/Contents/MacOS/GameLayers"
-          if LC_ALL=C grep -aEq 'NFSHPR-launch\.py|stagein\.py|/usr/bin/python3|/Users/|/Volumes/' "$binary"; then
-            echo "The public executable contains local paths or launcher helpers."
-            exit 1
-          fi
+          ./Tools/verify-public.sh "dist/Game Layers.app"
