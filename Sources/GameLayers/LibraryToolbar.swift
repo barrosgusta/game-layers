@@ -63,6 +63,8 @@ struct GameActions: View {
             systemImage: game.management.favorite ? "star.slash" : "star"
         ) { model.favorite(game) }
         .disabled(model.busy || game.management.unreadable)
+        Button("Display Settings…", systemImage: "display") { model.sheet = .display(game) }
+            .disabled(model.busy)
         Button("FPS Control…", systemImage: "gauge.with.dots.needle.50percent") { model.sheet = .fps(game) }
             .disabled(model.busy || game.management.unreadable)
         Button("Manage Game…", systemImage: "slider.horizontal.3") { model.sheet = .manage(game) }

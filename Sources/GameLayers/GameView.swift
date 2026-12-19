@@ -52,6 +52,7 @@ struct GameView: View {
                         VStack(alignment: .leading, spacing: 18) {
                             RuntimePanel(game: game, model: model, inspecting: $inspecting)
                             PerformancePanel(game: game, model: model)
+                            DisplayPanel(game: game, model: model)
                             installation
                             if let mode = game.launcher {
                                 launcher(mode)
@@ -88,7 +89,6 @@ struct GameView: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 7) {
                 value("Bottle", game.bottle.name + (game.bottle.msync ? " · MSync" : ""))
                 value("Executable", game.exe)
-                if !game.display.isEmpty { value("Display", game.display) }
             }.textSelection(.enabled)
             Divider()
             ProfileLink(game: game, model: model)
