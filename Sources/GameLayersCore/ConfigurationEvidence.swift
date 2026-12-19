@@ -16,6 +16,7 @@ struct SteamEvidence: Sendable {
     var configured = 0
     var incomplete = false
     var dllOverrides = false
+    var limiter = false
     var digest: String?
 
     static func read(_ steam: URL, app: String) -> Self {
@@ -38,6 +39,7 @@ struct SteamEvidence: Sendable {
             }
             if !value.isEmpty { result.configured += 1 }
             if value.localizedCaseInsensitiveContains("WINEDLLOVERRIDES=") { result.dllOverrides = true }
+            if FPSReview.containsControl(value) { result.limiter = true }
             keys.append(value)
         }
         if !result.incomplete && !keys.isEmpty { result.digest = fingerprint(keys) }

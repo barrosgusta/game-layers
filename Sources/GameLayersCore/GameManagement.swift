@@ -111,6 +111,7 @@ package struct GameShortcut: Codable, Equatable, Sendable {
 }
 
 package struct GameManagement: Sendable, Equatable {
+    package var fps: FPSProfile?
     package var favorite = false
     package var shortcut: GameShortcut?
     package var artworkKey: String?
@@ -126,6 +127,7 @@ struct ManagementStore: Sendable {
         let favorite: Bool
         let shortcut: GameShortcut?
         let artwork: String?
+        let fps: FPSProfile?
     }
     let root: URL
 
@@ -149,6 +151,10 @@ struct ManagementStore: Sendable {
             else { throw problem }
         }
         var result = GameManagement()
+        if let fps = row.fps {
+            guard fps.valid else { throw problem }
+            result.fps = fps
+        }
         result.favorite = row.favorite
         result.shortcut = row.shortcut
         result.artworkKey = row.artwork
@@ -165,7 +171,7 @@ struct ManagementStore: Sendable {
 
     func save(
         _ id: String, previous: GameManagement, favorite: Bool, shortcut: GameShortcut?,
-        banner: BannerChange
+        banner: BannerChange, limit: FPSChange = .keep
     ) throws -> GameManagement {
         let fm = FileManager.default
         try require(!root.linked && root.canonical.path == root.path, "Unexpected game preferences location.")
@@ -178,6 +184,10 @@ struct ManagementStore: Sendable {
         let saved = try load(id)
         try require(saved == previous, "This game changed. Refresh your library and try again.")
         var next = saved
+        if case .set(let profile) = limit {
+            try require(profile?.valid != false, "Review the FPS limit.")
+            next.fps = profile
+        }
         next.favorite = favorite
         next.shortcut = shortcut
         let url = file(id)
@@ -199,7 +209,7 @@ struct ManagementStore: Sendable {
             let data = try JSONEncoder().encode(
                 Record(
                     schema: 1, owner: fingerprint([id]), favorite: favorite,
-                    shortcut: shortcut, artwork: next.artworkKey))
+                    shortcut: shortcut, artwork: next.artworkKey, fps: next.fps))
             try require(data.count <= 64 << 10, "The selected shortcut path is too long.")
             try data.write(to: url, options: .atomic)
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -246,7 +256,8 @@ extension LibraryService {
         if game.management != GameManagement() {
             do {
                 _ = try management.save(
-                    game.id, previous: game.management, favorite: false, shortcut: nil, banner: .reset)
+                    game.id, previous: game.management, favorite: false, shortcut: nil, banner: .reset,
+                    limit: .set(nil))
             } catch {
                 result.warnings.append(
                     "The entry was removed, but its local preferences couldn’t be cleared.")
