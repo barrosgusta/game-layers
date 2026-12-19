@@ -20,6 +20,12 @@ Save a known-good configuration with a test note. Change one fixture setting and
 
 Open Compatibility Profile with ⇧⌘P in a disposable library. Record a successful test, then change one setting and record a limitation. Verify the tested and current values, the issue list and the confirmation step. Record a failed launch with the same settings and check that it supersedes the earlier result. Reopen the profile, remove a test and check that Known Good and sessions survive. Change the Steam build and make sure the previous build no longer supplies guidance. Verify that sessions and published reports alone never establish a local play result. Keep all test notes and profile files out of diagnostic exports and distribution archives.
 
+## Verify Runtime Manager
+
+Use a disposable library and the ⇧⌘R command. Confirm that opening or refreshing the sheet works offline. Exercise the explicit update check against the CodeWeavers Mac feed. Compare the version, build and minimum OS with the feed. Keep the automated suite offline with synthetic XML, including unsorted entries, malformed responses and preview channels.
+
+Compare two fixture apps with the same CrossOver build and different framework bytes. Try a second installation, a linked Wine tree, a missing layer and a newer OS requirement. Verify that the review warns about shared dependencies and preserves ambiguous Steam evidence. Save a checkpoint, modify a fixture and refresh. Verify a stale replacement is rejected and a confirmed removal leaves the library intact. Keep raw paths, game names and release feed contents out of distributed files.
+
 ## Prepare a beta
 
 1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.

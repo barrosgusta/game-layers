@@ -2,14 +2,14 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Find a game across bottles and Steam libraries, check its graphics layer, and
-back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked.
+back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver.
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.6.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.6.0-beta.1)
+[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.7.0-beta.1/Game-Layers-macOS-arm64.zip)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.7.0-beta.1)
 
-The **v0.6.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.7.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Unzip the download and move **Game Layers.app** to Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -27,6 +27,34 @@ You can also [build from source](#build-from-source).
 | Azimuth | Launcher executable | Inspection only |
 
 The scanner recognizes standard Windows Steam installations inside bottles and mapped library drives. Redistributables are skipped. Other tools installed through Steam may be listed. An unrecognized backend remains visible. The displayed settings are evidence from files. Only a running process can establish which libraries actually loaded.
+
+## Runtime Manager
+
+Choose **Library → Runtime Manager** (⇧⌘R) or open it from the inspector. You can also add it to the toolbar. The manager works across the library without launching games or changing any runtimes.
+
+### Installed
+
+Expand a row to see version labels and short SHA-256 fingerprints. The scan covers CrossOver in the system and user Applications folders, additional CrossOver copies and Wine trees under CrossOver’s Runtimes folder, and local D9MT setups in the game library. It checks known files for Wine, D3DMetal, DXMT, DXVK, x87, the D3D9 proxy and its bridge. An installed file may be unused. A missing version marker leaves the build uncertain.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/runtimes-dark.png">
+  <img src="docs/screenshots/runtimes-light.png" width="670" alt="Runtime Manager detects a newer CrossOver release and a change from D3DMetal 4 beta 3 to beta 4 in a sample library.">
+</picture>
+
+**Check for Updates** requests the [CodeWeavers Mac feed](https://www.codeweavers.com/xml/versions/cxmac.xml) only when you click it. It compares numeric CrossOver versions and builds. The request includes no library data. The check downloads no packages and cannot tell you whether a vendor build includes a particular patch. Review the [CrossOver release notes](https://www.codeweavers.com/crossover/changelog) separately. Wine and graphics components are tracked locally.
+
+**Save Checkpoint** records one inventory on this Mac after confirmation. Refresh after an upgrade to see additions, missing entries, version changes and replaced binaries. A move can look like a removal and an addition. Reconnect offline games before replacing the checkpoint. The app checks the inventory and saved record again before saving. Removing the checkpoint leaves Known Good, play tests and shader backups intact.
+
+### Upgrade Review
+
+Select the installed app, then use **Compare With** to choose another detected copy or an unpacked CrossOver app. The table compares the two bundles without executing either. Refresh clears the comparison. The warnings cover missing components, minimum macOS requirements when available, different Wine or D3DMetal files and linked runtimes. Expand each game to review shared bottles, local graphics files, custom launch options and backup or retest guidance.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.png">
+  <img src="docs/screenshots/review-light.png" width="670" alt="Upgrade Review compares two sample CrossOver apps and flags a different D3DMetal binary before switching.">
+</picture>
+
+Keep a rollback copy of your app and bottles and test on a copy first. A checkpoint cannot restore files. The comparison samples specific binaries and metadata. It cannot certify a download, identify the active renderer or predict whether a game will run.
 
 ## Compatibility Doctor
 
@@ -105,7 +133,7 @@ if a game is missing or its graphics layer looks wrong.
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
 
-All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6.
+All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6 and Runtime Manager shows 0.7. Runtime versions and fingerprints in the examples are illustrative.
 
 ## Use
 
@@ -138,6 +166,8 @@ open "dist/Game Layers.app"
 The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Steam configuration is read-only.
 
 ## Privacy and distribution
+
+RuntimeCheckpoint.json sits beside Library.json. It stores component versions, fingerprints, source categories and hashed locations. It excludes app names, game titles, raw paths, Steam options and notes. Diagnostic exports omit the checkpoint. Runtime Manager uses a temporary network session for the manual CrossOver check. It sends no account, path, fingerprint or installed version to the feed.
 
 The application reads local installation records, display preferences for supported games, process names, mapped file paths for matching processes under your user account, local Steam artwork and recent logs. The app reads file metadata without attaching a debugger. It looks for Wine fault records in nearby game-folder backtrace files and, for Hot Pursuit, local diagnostic logs. Settings, chosen paths and backups stay on the Mac or the storage you choose. No account, telemetry or remote artwork service is required. Review paths and identifiers before posting diagnostics.
 
