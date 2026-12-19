@@ -7,6 +7,8 @@ package enum LibraryOperation: Sendable {
 }
 package actor LibraryService {
     private let settingsFile: URL
+    let runtimeLocations: RuntimeLocations
+    var runtimeStore: RuntimeStore { RuntimeStore(root: settingsFile.deletingLastPathComponent()) }
     var profiles: ProfileStore {
         ProfileStore(root: settingsFile.deletingLastPathComponent().appending(path: "Compatibility Profiles"))
     }
@@ -18,6 +20,11 @@ package actor LibraryService {
     }
     package init(settingsFile: URL = Settings.support.appending(path: "Library.json")) {
         self.settingsFile = settingsFile
+        self.runtimeLocations = RuntimeLocations()
+    }
+    init(settingsFile: URL, runtimeLocations: RuntimeLocations) {
+        self.settingsFile = settingsFile
+        self.runtimeLocations = runtimeLocations
     }
     package func scan() throws -> Inventory {
         let settings = try Settings.load(from: settingsFile)

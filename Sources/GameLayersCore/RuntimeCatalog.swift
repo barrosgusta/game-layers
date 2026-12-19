@@ -61,10 +61,8 @@ enum RuntimeCatalog {
 
     static func inventory(
         for game: Game,
-        applications: [URL] = [
-            URL(fileURLWithPath: "/Applications"), Settings.home.appending(path: "Applications"),
-        ],
-        runtimes: URL = Settings.home.appending(path: "Library/Application Support/CrossOver/Runtimes")
+        applications: [URL] = applicationRoots,
+        runtimes: URL = RuntimeCatalog.runtimes
     ) -> [RuntimeItem] {
         var result = [RuntimeItem]()
         if game.renderer == .d9mt {
@@ -85,40 +83,22 @@ enum RuntimeCatalog {
         for app in applications.flatMap(\.children).filter({ $0.pathExtension == "app" }).sorted(by: {
             $0.path < $1.path
         }) {
-            let contents = app.appending(path: "Contents")
-            let root = contents.appending(path: "SharedSupport/CrossOver")
-            guard root.directory, let info = propertyList(contents.appending(path: "Info.plist")),
-                info["CFBundleIdentifier"] as? String == "com.codeweavers.CrossOver",
-                seen.insert(app.canonical.path).inserted
+            guard let item = RuntimeInstallation.bundle(app, source: .system, hash: false),
+                seen.insert(item.id).inserted
             else { continue }
-            var components = [String]()
-            var versions: [ConfigurationField: String] = [
-                .crossOver: DiagnosticReport.version(version(info)) ?? "Unknown"
+            let fields: [(RuntimePart, ConfigurationField)] = [
+                (.app, .crossOver), (.wine, .wine), (.metal, .metal), (.dxmt, .dxmt), (.dxvk, .dxvk),
             ]
-            if let v = version(info) { components.append("CrossOver " + v) }
-            if let v = wineVersion(root.appending(path: "lib/wine/x86_64-unix/ntdll.so")) {
-                components.append("Wine " + v)
-                versions[.wine] = v
+            var versions = [ConfigurationField: String]()
+            var components = [String]()
+            for (part, field) in fields {
+                guard let found = item.record.parts[part] else { continue }
+                let version = found.version ?? (part == .app ? "Unknown" : "Installed")
+                versions[field] = version
+                components.append((part == .metal ? "D3DMetal (GPTK)" : part.rawValue) + " " + version)
             }
-            let metal = root.appending(path: "lib64/apple_gptk/external/D3DMetal.framework/Versions/A")
-            if metal.appending(path: "D3DMetal").file {
-                let build = metalVersion(metal)
-                versions[.metal] = DiagnosticReport.version(build) ?? "Installed"
-                components.append("D3DMetal (GPTK) " + (build ?? "· unknown version"))
-            }
-            for layer in ["DXMT", "DXVK"] {
-                let dll = root.appending(path: "lib/" + layer.lowercased() + "/x86_64-windows/d3d11.dll")
-                guard dll.file else { continue }
-                let build = tag(dll, prefix: "cxaddon-")
-                versions[layer == "DXMT" ? .dxmt : .dxvk] = build ?? "Installed"
-                components.append(layer + (build.map { " · cxaddon-" + $0 } ?? " · installed"))
-            }
-            if !components.isEmpty {
-                result.append(
-                    RuntimeItem(
-                        id: app.path, name: app.deletingPathExtension().lastPathComponent,
-                        components: components, versions: versions))
-            }
+            result.append(
+                RuntimeItem(id: app.path, name: item.name, components: components, versions: versions))
         }
         for folder in runtimes.children.sorted(by: { $0.path < $1.path }) where folder.directory {
             let wine = folder.appending(path: "wine")
