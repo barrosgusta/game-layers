@@ -123,10 +123,10 @@ struct KnownGoodStore: Sendable {
         try require(!root.linked && root.canonical.path == root.path, "Unexpected snapshot location.")
         try fm.createDirectory(
             at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { throw Problem("Cannot open the snapshot folder.") }
-        defer { close(fd) }
-        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another snapshot update is in progress.")
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        try lockForUpdate(
+            fd, unavailable: "Cannot open the snapshot folder.", busy: "Another snapshot update is in progress.")
+        defer { finishUpdate(fd) }
         let saved = try load(id)
         try require(saved == previous, "The saved snapshot changed. Refresh before continuing.")
         let url = file(id)

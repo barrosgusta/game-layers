@@ -84,10 +84,10 @@ struct RuntimeStore: Sendable {
         try require(!root.linked && root.canonical.path == root.path, "Unexpected runtime checkpoint folder.")
         try manager.createDirectory(
             at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { throw Problem("Cannot open the checkpoint folder.") }
-        defer { close(fd) }
-        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another update is in progress.")
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        try lockForUpdate(
+            fd, unavailable: "Cannot open the checkpoint folder.", busy: "Another update is in progress.")
+        defer { finishUpdate(fd) }
         let existing = try load()
         try require(existing == previous, "The checkpoint changed. Refresh before continuing.")
         if let value {

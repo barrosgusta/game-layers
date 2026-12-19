@@ -107,10 +107,10 @@ package actor LibraryService {
         let store = CacheStore(root: settings.backupRoot)
         _ = try store.prepare(game)
         let lock = settings.backupRoot.appending(path: ".operations.lock")
-        let fd = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW, 0o600)
-        guard fd >= 0 else { throw Problem("Cannot write to the backup location.") }
-        defer { close(fd) }
-        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another backup operation is in progress.")
+        let fd = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        try lockForUpdate(
+            fd, unavailable: "Cannot write to the backup location.", busy: "Another backup operation is in progress.")
+        defer { finishUpdate(fd) }
         func idle() throws {
             let names = try Processes.current()
             try require(!names.contains(game.exe.lowercased()), "Quit the game first.")

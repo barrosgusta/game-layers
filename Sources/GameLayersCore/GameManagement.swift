@@ -171,10 +171,10 @@ struct ManagementStore: Sendable {
         try require(!root.linked && root.canonical.path == root.path, "Unexpected game preferences location.")
         try fm.createDirectory(
             at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { throw Problem("Cannot open game preferences.") }
-        defer { close(fd) }
-        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another game update is in progress.")
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        try lockForUpdate(
+            fd, unavailable: "Cannot open game preferences.", busy: "Another game update is in progress.")
+        defer { finishUpdate(fd) }
         let saved = try load(id)
         try require(saved == previous, "This game changed. Refresh your library and try again.")
         var next = saved

@@ -88,10 +88,10 @@ struct ProfileStore: Sendable {
         try manager.createDirectory(
             at: root, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
-        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { throw Problem("Cannot open the profile folder.") }
-        defer { close(fd) }
-        try require(flock(fd, LOCK_EX | LOCK_NB) == 0, "Another profile update is in progress.")
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        try lockForUpdate(
+            fd, unavailable: "Cannot open the profile folder.", busy: "Another profile update is in progress.")
+        defer { finishUpdate(fd) }
         var tests = try load(gameID)
         try require(tests == previous, "The test history changed. Refresh and review the profile.")
         switch change {

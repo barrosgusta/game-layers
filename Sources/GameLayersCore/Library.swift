@@ -8,6 +8,21 @@ package struct Problem: LocalizedError, Sendable {
 func require(_ condition: Bool, _ message: String) throws {
     if !condition { throw Problem(message) }
 }
+
+func lockForUpdate(_ fd: Int32, unavailable: String, busy: String) throws {
+    guard fd >= 0 else { throw Problem(unavailable) }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        close(fd)
+        throw Problem(busy)
+    }
+}
+
+func finishUpdate(_ fd: Int32) {
+    // Closing alone can leave the lock held if another process inherited a duplicate.
+    flock(fd, LOCK_UN)
+    close(fd)
+}
+
 extension URL {
     var canonical: URL { standardizedFileURL.resolvingSymlinksInPath() }
     var exists: Bool { FileManager.default.fileExists(atPath: path) }

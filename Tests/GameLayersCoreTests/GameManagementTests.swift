@@ -268,3 +268,26 @@ extension Fixture {
     #expect(!f.storeForGames.file(game.id).exists)
     #expect(!f.storeForGames.image(game.id, key: banner.key).exists)
 }
+
+@Test func updateLockExcludesConcurrentWritersAndReleasesWithDuplicateOpen() throws {
+    let f = try Fixture()
+    func acquire() throws -> Int32 {
+        let fd = open(f.base.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        try lockForUpdate(fd, unavailable: "No folder", busy: "Busy")
+        return fd
+    }
+    let duplicate: Int32
+    do {
+        let first = try acquire()
+        defer { finishUpdate(first) }
+        duplicate = dup(first)
+        try #require(duplicate >= 0)
+        #expect(throws: Problem.self) {
+            let second = try acquire()
+            finishUpdate(second)
+        }
+    }
+    defer { close(duplicate) }
+    let next = try acquire()
+    finishUpdate(next)
+}
