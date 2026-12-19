@@ -2,14 +2,16 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
-back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver.
+back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver or set a per-game [FPS target](#fps-control).
+
+[Roadmap](ROADMAP.md) · [Release checks](RELEASING.md)
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.9.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.9.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.10.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.10.0-beta.1)
 
-The **v0.9.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.10.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -65,6 +67,33 @@ Select a game and choose **Manage Game** (⇧⌘M) below its banner, in the Libr
 - **Launch shortcuts** — Choose an existing CrossOver game shortcut (.app) for the selected bottle, often in the CrossOver folder inside your user Applications folder. Save, then click **Launch** or press ⌘Return and confirm the app to open. **Unlink** removes the association. Adding a game or choosing its Windows executable never launches it.
 
 Choose only shortcuts you trust. The app checks the CrossOver Menu Helper layout, bottle name, explicit Steam IDs when recognizable, and the saved metadata and executable fingerprints. A shortcut can delegate to a separate file or launcher. Verify the target yourself, especially with multiple Steam accounts. If the app, bottle or executable path changes, review and link the shortcut again. Opening a shortcut hands it to macOS. Check the inspector or the game itself to verify what started.
+
+## FPS Control
+
+Select a game and open **Performance → FPS Control** or press **⇧⌘L**. Game Layers uses the selected graphics layer’s own controls. FramePacer is unnecessary.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fps-dark.png">
+  <img src="docs/screenshots/fps-light.png" width="555" alt="FPS Control for fictional Coastline Rally with a 60 FPS target, a 16.67 millisecond frame interval and the DXVK launch setting.">
+</picture>
+
+1. Choose **30**, **40**, **45**, **60**, **90**, **120** or **Custom** for an integer from 10 to 360 FPS. Review the CrossOver app and graphics layer. Selecting a layer here only chooses which limit to request.
+2. Choose **Save Limit**. This stores a preference for this installation. Ordinary shortcuts and launches outside Game Layers skip the request.
+3. Quit the game and any other limiter. For Steam games, quit Windows Steam and EA, then click **Refresh**. Check the active account, existing launch options and warnings. Choose **Launch with Limit** and confirm the app, bottle and target.
+4. After play, quit the game and its clients. Choose **Off → Turn Off** to remove the saved preference. This leaves the game’s own limits intact.
+
+**Steam games** start through the bottle’s Steam client with the selected app ID. Other games started by the same Steam or EA session may inherit the request. Quit both clients before switching games, changing the limit or returning to normal launches. A custom launcher can discard the setting. **Standalone entries** start the selected Windows executable directly, skipping shortcut arguments and custom launchers. Use this only when the executable supports direct launch. Choose only runtimes and games you trust.
+
+| Detected layer | Request | Notes |
+| --- | --- | --- |
+| DXVK | `DXVK_FRAME_RATE` | Optional low latency where the DXGI queue setting is detected |
+| D9MT | `DXVK_FRAME_RATE` | Requires a recognized local proxy. Check FusionFix limits first. |
+| DXMT | `DXMT_CONFIG` with `d3d11.preferredMaxFrameRate` | Experimental for D3D11 |
+| D3DMetal | `D3DM_MAX_FPS` | Experimental on builds exposing this setting |
+
+**Low latency** requests one queued frame when the appropriate configuration keys are present. Leaving it off keeps the default queue behavior. Game Layers checks for common limiter processes, configuration entries and Steam options. Detection is incomplete. Avoid combining limits, especially with game-specific fixes. A changed game, client, bottle or runtime may require saving the target again.
+
+A saved or requested FPS value is unverified. The displayed frame time is calculated from the target. VSync, refresh rate, game limits and the actual renderer can affect pacing. Timing varied in synthetic checks of D3DMetal and DXMT. Check the game itself before relying on a target. The app does not inject a limiter or measure FPS.
 
 ## Runtime Manager
 
@@ -205,7 +234,7 @@ The build script compiles the layered icon with the Xcode asset compiler and che
 
 ## Privacy and distribution
 
-The **Game Management** folder beside Library.json holds per-entry favorites, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite and shortcut link. The original files stay in place.
+The **Game Management** folder beside Library.json holds per-entry favorites, FPS targets and launch fingerprints, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite, FPS preference and shortcut link. The original files stay in place.
 
 RuntimeCheckpoint.json sits beside Library.json. It stores component versions, fingerprints, source categories and hashed locations. It excludes app names, game titles, raw paths, Steam options and notes. Diagnostic exports omit the checkpoint. Runtime Manager uses a temporary network session for the manual CrossOver check. It sends no account, path, fingerprint or installed version to the feed.
 

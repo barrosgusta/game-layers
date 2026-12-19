@@ -32,6 +32,12 @@ Use a disposable library with a repeated Steam ID across two bottles, a custom g
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
 
+## Verify FPS Control
+
+Use a disposable CrossOver bottle and a synthetic rendering executable. Choose a target with ⇧⌘L, save, rescan and confirm the same layer, runtime and limit are selected. Verify that the executable receives the expected setting only on an explicitly confirmed limited launch. Check queued frame settings separately on a compatible build. Record target delivery and observed presentation timing separately. Clear the preference and compare the game files, bottle configuration, shortcut and Steam options before and after.
+
+Exercise an unknown runtime, unavailable drive, changed binary, stale preference, unreadable record, conflicting limiter and multiple Steam profiles. Use a test launcher that spawns a child process to check environment inheritance. Review both appearances and the warning about quitting clients before switching games. Keep test executables, personal profiles and timing logs outside the repository. A synthetic check cannot establish an in-game result.
+
 ## Check onboarding, hardware and updates
 
 - Start with a disposable user profile. Confirm that the first scan opens Get Started once, existing libraries go straight to the game list, and Help can reopen the guide. Try an empty library, a library with games, a missing folder and a disconnected volume. Verify the Choose Folders action.
