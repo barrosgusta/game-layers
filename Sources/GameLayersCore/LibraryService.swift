@@ -7,6 +7,12 @@ package enum LibraryOperation: Sendable {
 }
 package actor LibraryService {
     private let settingsFile: URL
+    var profiles: ProfileStore {
+        ProfileStore(root: settingsFile.deletingLastPathComponent().appending(path: "Compatibility Profiles"))
+    }
+    var sessionFile: SessionFile {
+        SessionFile(url: settingsFile.deletingLastPathComponent().appending(path: "Sessions.json"))
+    }
     var knownGood: KnownGoodStore {
         KnownGoodStore(root: settingsFile.deletingLastPathComponent().appending(path: "Known Good"))
     }

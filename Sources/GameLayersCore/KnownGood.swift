@@ -39,7 +39,7 @@ package struct ConfigurationRow: Identifiable, Sendable {
     }
 }
 
-struct GameConfiguration: Codable, Equatable, Sendable {
+struct GameConfiguration: Codable, Hashable, Sendable {
     var values: [ConfigurationField: String]
 
     func rows(since saved: Self?) -> [ConfigurationRow] {

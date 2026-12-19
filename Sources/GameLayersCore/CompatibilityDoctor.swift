@@ -13,6 +13,7 @@ package struct DoctorReport: Sendable {
     let configuration: GameConfiguration?
     package let date: Date
     package let findings: [Finding]
+    package let profile: CompatibilityProfile
     package let checks: [Check]
     package let baseline: KnownGood?
     package let snapshotError: String?
@@ -221,10 +222,32 @@ extension LibraryService {
                 steam: steam, overrides: overrides, link: link,
                 environment: game.cache == nil ? nil : CacheEnvironment.current(game)) : nil
         let changes = configuration?.rows(since: saved?.configuration).filter(\.changed) ?? []
+        let tests = try? profiles.load(game.id)
+        let history = try? sessionFile.read()
+        let profile = CompatibilityProfile(
+            current: configuration, baseline: saved, graphics: RuntimeSummary(game: game, report: live),
+            tests: tests ?? [], readError: tests == nil,
+            sessions: history.map { Array(($0.rows[game.historyKey] ?? []).prefix(20)) },
+            published: .lookup(app: game.steamID, build: game.build, exe: game.exe))
         return DoctorReport(
             gameID: game.id, configuration: configuration, date: Date(),
-            findings: doctor.findings(changes: changes), checks: checks, baseline: saved,
+            findings: doctor.findings(changes: changes), profile: profile, checks: checks, baseline: saved,
             snapshotError: errorMessage)
+    }
+
+    package func updateProfile(for game: Game, reviewed: DoctorReport, change: ProfileChange) throws
+        -> DoctorReport
+    {
+        try require(
+            reviewed.gameID == game.id && reviewed.profile.canRecord, "Refresh the profile before continuing."
+        )
+        let current = try diagnose(game)
+        guard current.profile.canRecord, let configuration = current.configuration,
+            configuration == reviewed.configuration
+        else { throw Problem("The configuration changed. Refresh and review the profile again.") }
+        try profiles.update(
+            game.id, configuration: configuration, previous: reviewed.profile.tests, change: change)
+        return try diagnose(game)
     }
 
     package func updateKnownGood(for game: Game, reviewed: DoctorReport, notes: String?) throws
