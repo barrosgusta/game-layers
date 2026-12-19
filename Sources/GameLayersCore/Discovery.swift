@@ -159,7 +159,8 @@ struct Discovery {
             id: id, title: title, bottle: bottle, steamID: steamID, steam: steam, build: build,
             folder: folder, executable: actual,
             present: present, running: running, renderer: adapter.layer, evidence: adapter.reason,
-            display: Display.read(steamID, folder: folder, layer: adapter.layer), cache: adapter.cache)
+            display: Display.read(steamID, exe: actual, bottle: bottle, folder: folder, layer: adapter.layer),
+            cache: adapter.cache)
     }
 }
 
@@ -211,28 +212,23 @@ enum Display {
         }
         return fields.joined(separator: " · ")
     }
-    static func read(_ steamID: String?, folder: URL, layer: Renderer) -> String {
-        let docs = Settings.home.appending(path: "Documents")
-        if steamID == "1328660" {
-            let data = docs.appending(
-                path: "Criterion Games/Need for Speed(TM) Hot Pursuit Remastered/config.NFS11Save"
-            ).text()
-            if let width = data.groups(#"(?m)^Width=([0-9]{1,5})\s*$"#).first?.first,
+    static func read(_ steamID: String?, exe: URL?, bottle: Bottle, folder: URL, layer: Renderer) -> String {
+        if let format = DisplayFormat.resolve(steamID, exe: exe),
+            let target = try? DisplayTarget.find(format, bottle: bottle.root),
+            let raw = try? target.read()
+        {
+            if let document = try? DisplayDocument(raw, format: format) {
+                return document.value.summary
+            }
+            // Preserve partial, read-only evidence for older Hot Pursuit configurations.
+            if format == .hotPursuit, let data = String(data: raw, encoding: .utf8),
+                let width = data.groups(#"(?m)^Width=([0-9]{1,5})\s*$"#).first?.first,
                 let height = data.groups(#"(?m)^Height=([0-9]{1,5})\s*$"#).first?.first
             {
                 return hotPursuit(data, width: width, height: height)
             }
-        } else if steamID == "1222680" || steamID == "1846380" {
-            let name = steamID == "1222680" ? "Need for Speed Heat" : "Need For Speed(TM) Unbound"
-            let data = docs.appending(path: name + "/settings/PROFILEOPTIONS_profile").text()
-            if let w = data.groups(#"(?m)^GstRender\.ResolutionWidth ([0-9]{1,5})\s*$"#).first?.first,
-                let h = data.groups(#"(?m)^GstRender\.ResolutionHeight ([0-9]{1,5})\s*$"#).first?.first
-            {
-                let mode = data.groups(#"(?m)^GstRender\.FullscreenMode ([0-9]{1,3})\s*$"#).first?.first
-                return w + " × " + h
-                    + (mode.map { $0 == "1" ? " · Windowed" : " · FullscreenMode " + $0 } ?? "")
-            }
-        } else if layer == .d9mt {
+        }
+        if layer == .d9mt {
             for file in folder.appending(path: "scripts").children
             where file.pathExtension.lowercased() == "ini" {
                 if !file.text().groups(#"(?im)^\s*WindowedMode\s*=\s*(3)\b"#).isEmpty {

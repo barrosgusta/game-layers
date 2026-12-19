@@ -146,8 +146,20 @@ package struct Bottle: Identifiable, Hashable, Sendable {
     package let preference: Renderer
     package let rawPreference: String
     package let msync: Bool
+    package let highResolution: Bool?
+    package let inheritsResolution: Bool
     init(root: URL) {
         self.root = root
+        if let target = try? DisplayTarget.find(.retina, bottle: root),
+            let data = try? target.read(), let display = try? DisplayDocument(data, format: .retina),
+            case .retina(let flag) = display.value
+        {
+            highResolution = flag
+            inheritsResolution = flag == nil
+        } else {
+            highResolution = nil
+            inheritsResolution = false
+        }
         let text = root.appending(path: "cxbottle.conf").text()
         rawPreference = text.groups(#"(?im)^\s*"CX_GRAPHICS_BACKEND"\s*=\s*"([^"]+)""#).last?.first ?? "auto"
         preference = Renderer(rawPreference)

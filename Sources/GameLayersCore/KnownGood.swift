@@ -13,6 +13,7 @@ package enum ConfigurationField: String, CaseIterable, Codable, Sendable {
     case renderer = "Configured layer"
     case msync = "MSync"
     case display = "Display"
+    case hiDPI = "Bottle HiDPI"
     case storage = "Game USB link"
     case proxies = "Local DLLs"
     case files = "Local file digest"
@@ -67,6 +68,8 @@ struct GameConfiguration: Codable, Hashable, Sendable {
             fields[.launch] = steam?.digest ?? "Unknown"
         }
         if !game.display.isEmpty { fields[.display] = game.display }
+        if game.bottle.inheritsResolution { fields[.hiDPI] = "Default" }
+        if let flag = game.bottle.highResolution { fields[.hiDPI] = flag ? "On" : "Off" }
         fields[.storage] = link?.rawValue
         fields[.proxies] =
             overrides.proxies.isEmpty ? "None detected" : overrides.proxies.joined(separator: ", ")
