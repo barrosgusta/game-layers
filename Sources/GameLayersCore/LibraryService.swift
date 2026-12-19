@@ -8,6 +8,9 @@ package enum LibraryOperation: Sendable {
 package actor LibraryService {
     private let settingsFile: URL
     let runtimeLocations: RuntimeLocations
+    var management: ManagementStore {
+        ManagementStore(root: settingsFile.deletingLastPathComponent().appending(path: "Game Management"))
+    }
     var runtimeStore: RuntimeStore { RuntimeStore(root: settingsFile.deletingLastPathComponent()) }
     var profiles: ProfileStore {
         ProfileStore(root: settingsFile.deletingLastPathComponent().appending(path: "Compatibility Profiles"))
@@ -28,9 +31,16 @@ package actor LibraryService {
     }
     package func scan() throws -> Inventory {
         let settings = try Settings.load(from: settingsFile)
-        return Discovery(
+        var inventory = Discovery(
             settings: settings, processes: try Processes.current(), cacheRoot: Discovery.defaultCache
         ).scan()
+        for index in inventory.games.indices {
+            let id = inventory.games[index].id
+            do { inventory.games[index].management = try management.load(id) } catch {
+                inventory.games[index].management.unreadable = true
+            }
+        }
+        return inventory
     }
     package func update(_ settings: Settings, previous: Settings) throws -> Inventory {
         let saved = try Settings.load(from: settingsFile)
@@ -73,7 +83,7 @@ package actor LibraryService {
         if game.cache != nil { result.append(Check("Backup location connected", backupsOnline)) }
         return result
     }
-    private func fresh(_ game: Game, in current: Inventory) throws -> Game {
+    func fresh(_ game: Game, in current: Inventory) throws -> Game {
         guard let now = current.games.first(where: { $0.id == game.id }), game.executable == now.executable,
             game.cache == now.cache,
             game.build == now.build, game.bottle.root == now.bottle.root, game.launcher == now.launcher

@@ -153,6 +153,7 @@ package struct Game: Identifiable, Sendable {
     package let renderer: Renderer
     package let evidence: String
     package let display: String
+    package var management = GameManagement()
     package var cache: URL?
     package var restriction: String?
     package var bytes: Int64 = 0
