@@ -10,7 +10,7 @@ Use one report per game and runtime combination. A partial result is useful. You
 
 - Game, store and build number
 - Rendering executable name without its path
-- Game Layers version, Mac chip and macOS version
+- Game Layers version, Mac chip, macOS version and Metal support (see Help → System Check)
 - CrossOver version, bottle type and selected graphics layer
 - Local graphics overrides, if any
 - Standard Steam library, mapped drive or custom entry

@@ -32,27 +32,43 @@ Use a disposable library with a repeated Steam ID across two bottles, a custom g
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
 
+## Check onboarding, hardware and updates
+
+- Start with a disposable user profile. Confirm that the first scan opens Get Started once, existing libraries go straight to the game list, and Help can reopen the guide. Try an empty library, a library with games, a missing folder and a disconnected volume. Verify the Choose Folders action.
+- Compare System Check with this Mac’s OS, architecture, memory, default Metal device and USB link. Refresh after reconnecting a drive. Check for a missing GPU or unknown family. Do not infer game support or transfer rates from these fields.
+- Exercise the app on more than one Apple silicon generation when available. Record physical Macs and CI hosts separately from simulated device inputs. Check both appearances, a narrow window, a keyboard-only path and accessibility labels. Omit hardware identifiers, paths and accounts from public results.
+- Check the public feed manually before and after publication. Verify the full tag, beta inclusion, stable-only mode, an unavailable response and retry. Confirm that the local variant warns about replacing launcher support. Automated tests use synthetic releases and never require internet access.
+- Compare history with mixed Steam IDs, reused process IDs, EA evidence and a replaced log. Only the latest 2 MiB of each launcher log is indexed for the current scan. Exercise changing favorites, running state, search and selection together.
+
 ## Prepare a beta
 
-1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.
+1. Verify the bundle identifier, numeric version, build number, GameLayersReleaseTag, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.
 2. Run the checks in [Contributing](CONTRIBUTING.md) from a clean checkout. Build the public variant on Apple silicon with `LOCAL_STAGEIN` unset. Keep signing files outside the repository.
 3. Review both appearances, narrow windows, disconnected libraries and custom entries. Confirm that toolbar buttons appear before customization and that the inspector opens and closes. Check Reduce Motion and Increase Contrast. Use synthetic data for screenshots. Exercise cache recovery only with disposable files.
-4. Verify the architecture and run the same bundle check as CI. It inspects the signature, compiled icon and each Mach-O slice. The minimum must be macOS 27.0 and the linked SDK must match the selected Xcode SDK. Check for local paths and helper references. Package just the app bundle, extract it and recheck the signature.
-5. For an ad hoc signed test build, label the download as unnotarized in the README and release notes. Mark the release as a prerelease and publish its SHA-256 digest. Download the uploaded asset and compare it with the original.
+4. Verify the architecture and run the same bundle check as CI. It inspects the signature, compiled icon and each Mach-O slice. The minimum must be macOS 27.0 and the linked SDK must match the selected Xcode SDK. Check for local paths and helper references. Build a read-only DMG containing just the public app, the Applications link and Finder presentation files. Verify both the mounted bundle and a copy from the disk image.
+5. For an ad hoc signed test build, label the download as unnotarized in the README and release notes. Wait for CI on the exact commit, tag it and create a GitHub prerelease with the DMG as the sole uploaded asset. Publish its SHA-256 digest. Download the asset, compare it byte for byte and run the same disk image verification again.
+
+Use a fresh output folder and a separate Python environment for packaging. The app and its users do not need these Python packages. The image script uses dmgbuild for the Finder layout and Apple tools for signing and verification.
 
 ```sh
-app="dist/Game Layers.app"
-zip="Game-Layers-macOS-arm64.zip"
-./Tools/verify-build.sh "$app"
-lipo -archs "$app/Contents/MacOS/GameLayers"
-ditto -c -k --keepParent --norsrc --noextattr "$app" "$zip"
-shasum -a 256 "$zip"
+unset LOCAL_STAGEIN SIGN_IDENTITY
+out=$(mktemp -d "$PWD/dist-release.XXXXXXXX")
+python3 -m venv "$out/packaging"
+"$out/packaging/bin/python" -m pip install dmgbuild==1.6.7 ds-store==1.3.4 mac-alias==2.2.4
+export PATH="$out/packaging/bin:$PATH"
+./build.sh "$out/public"
+app="$out/public/Game Layers.app"
+./Tools/package-dmg.sh "$app" "$out"
+image="$out/Game-Layers-macOS-arm64.dmg"
+shasum -a 256 "$image"
 ```
+
+Open the DMG and check the Finder layout. Keep Finder attributes off the signed app. After publishing, download to a new folder and run `cmp "$image" "$download"` and `./Tools/verify-dmg.sh "$download" "$app"` with the downloaded DMG path in `download`. Check the installed app separately. Never package the local build.
 
 ## Before a stable release
 
 Check a second Mac, the minimum macOS version and the current shipping version. Exercise keyboard navigation, VoiceOver and a clean first launch.
 
-Use a Developer ID Application identity, hardened runtime and secure timestamp. The build script reads `SIGN_IDENTITY` from the environment. Submit the archive with `notarytool` using a local Keychain profile, wait for acceptance, staple and validate the ticket, then recreate the archive. Verify Gatekeeper on a clean Mac.
+Use a Developer ID Application identity, hardened runtime and secure timestamp. The build script reads `SIGN_IDENTITY` from the environment. Sign both the app and the final DMG. Submit the DMG with `notarytool` using a local Keychain profile. Wait for acceptance, staple and validate the ticket on the DMG, then verify it and recompute its digest. Verify Gatekeeper on a clean Mac.
 
 [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)

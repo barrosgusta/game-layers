@@ -6,15 +6,37 @@ back up shader caches before changing your setup. Use Compatibility Doctor to in
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.8.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.8.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.9.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.9.0-beta.1)
 
-The **v0.8.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
-Unzip the download and move **Game Layers.app** to Applications.
+The **v0.9.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
 first launch, see [Apple’s guidance on opening apps](https://support.apple.com/en-us/102445#openanyway).
 You can also [build from source](#build-from-source).
+
+## Getting started
+
+**Help → Get Started** shows how to connect a library, manage a game and check its configuration. New users see the guide after the first successful scan. An existing library opens directly. **Choose Folders** opens Settings. Changing a folder leaves the original files in place.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/welcome-dark.png">
+  <img src="docs/screenshots/welcome-light.png" width="510" alt="Welcome to Game Layers with five example entries in two bottles and shortcuts for managing and checking a game.">
+</picture>
+
+Use **Help → System Check** to see the macOS version, architecture, memory, default Metal device and support for Metal 3 or 4. It also checks the Bottles and backup folders. A USB speed describes the detected link. A connected folder can still lack write access. System Check neither creates folders nor runs games.
+
+### Check for app updates
+
+Choose **Game Layers → Check for Updates**. A beta includes beta releases by default. Turn off **Include beta releases** to compare only with stable versions. This changes the comparison for the current check without another request. **View Release** opens the project’s release page on GitHub.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/updates-dark.png">
+  <img src="docs/screenshots/updates-light.png" width="475" alt="Game Layers reports that the installed beta matches the newest release, with an option to exclude betas.">
+</picture>
+
+The app checks up to 100 public releases for uploaded Apple silicon disk images or earlier ZIPs. It compares numeric versions and beta numbers. An unavailable feed leaves the result unknown. Updates are manual. Review the notes and system requirements before installing. For CrossOver updates, use [Runtime Manager](#runtime-manager).
 
 ## Compatibility
 
@@ -149,7 +171,7 @@ if a game is missing or its graphics layer looks wrong.
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
 
-All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6 and Runtime Manager shows 0.7. The Manage Game example shows 0.8. Runtime versions and fingerprints in the examples are illustrative.
+All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6 and Runtime Manager shows 0.7. The Manage Game example shows 0.8. The welcome and update screens show 0.9. Runtime versions and fingerprints in the examples are illustrative.
 
 ## Use
 
@@ -186,6 +208,8 @@ The build script compiles the layered icon with the Xcode asset compiler and che
 The **Game Management** folder beside Library.json holds per-entry favorites, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite and shortcut link. The original files stay in place.
 
 RuntimeCheckpoint.json sits beside Library.json. It stores component versions, fingerprints, source categories and hashed locations. It excludes app names, game titles, raw paths, Steam options and notes. Diagnostic exports omit the checkpoint. Runtime Manager uses a temporary network session for the manual CrossOver check. It sends no account, path, fingerprint or installed version to the feed.
+
+The app update check uses an ephemeral connection to the public GitHub Releases API only when requested. It sends no stored credentials, library data or installed version. The comparison happens locally. Opening a release or the guide sends you to GitHub in your browser. System Check runs locally and its results stay out of diagnostic reports.
 
 The application reads local installation records, display preferences for supported games, process names, mapped file paths for matching processes under your user account, local Steam artwork and recent logs. The app reads file metadata without attaching a debugger. It looks for Wine fault records in nearby game-folder backtrace files and, for Hot Pursuit, local diagnostic logs. Settings, chosen paths and backups stay on the Mac or the storage you choose. No account, telemetry or remote artwork service is required. Review paths and identifiers before posting diagnostics.
 
