@@ -47,6 +47,8 @@ private actor Artwork {
 struct GameBanner: View {
     let game: Game
     let running: Bool
+    var service: LibraryService?
+    var customImage: CGImage?
     @State private var artwork = Artwork.Images()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -94,8 +96,15 @@ struct GameBanner: View {
         .accessibilityValue(status + (game.isCustom ? ", custom entry" : ", Steam")).accessibilityAddTraits(
             .isHeader
         )
-        .task(id: game.steamID) {
-            let value = await Artwork.shared.load(game)
+        .task(id: game.management.artworkKey) {
+            var value = Artwork.Images()
+            if let customImage {
+                value.scene = customImage
+            } else if let service, let saved = await service.artwork(for: game), let image = saved.image {
+                value.scene = image
+            } else {
+                value = await Artwork.shared.load(game)
+            }
             if !Task.isCancelled { artwork = value }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: artwork.scene != nil)

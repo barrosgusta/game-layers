@@ -22,6 +22,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("Launch Game…") { library.launching = library.game }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(library.game.map { !library.canOpen($0) } ?? true)
+                    Button(
+                        library.game?.management.favorite == true
+                            ? "Remove from Favorites" : "Add to Favorites"
+                    ) {
+                        if let game = library.game { library.favorite(game) }
+                    }.keyboardShortcut("f", modifiers: [.command, .shift])
+                        .disabled(
+                            library.game?.management.unreadable != false || library.busy
+                                || library.sheet != nil)
+                    Button("Manage Game…") {
+                        if let game = library.game { library.sheet = .manage(game) }
+                    }.keyboardShortcut("m", modifiers: [.command, .shift])
+                        .disabled(
+                            library.game?.management.unreadable != false || library.busy
+                                || library.sheet != nil)
+                    Divider()
                     Button("Runtime Manager…") { library.sheet = .runtimes }
                         .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(library.busy)
                     Divider()
@@ -66,6 +85,7 @@ enum Sheet: Identifiable {
     case doctor(Game, DoctorPage = .findings)
     case checks(String, [Check])
     case edit(Game)
+    case manage(Game)
     case report(String)
     var id: String {
         switch self {
@@ -73,6 +93,7 @@ enum Sheet: Identifiable {
         case .runtimes: "runtimes"
         case .add: "add"
         case .checks: "checks"
+        case .manage: "manage"
         case .edit: "edit"
         case .report: "report"
         }
@@ -97,7 +118,8 @@ enum Grouping: String, CaseIterable, Identifiable {
     }
 }
 @MainActor @Observable final class LibraryModel {
-    let service = LibraryService()
+    let service: LibraryService
+    init(service: LibraryService = LibraryService()) { self.service = service }
     let monitor = SessionMonitor()
     @ObservationIgnored var polling: Task<Void, Never>?
     var monitoring = UserDefaults.standard.bool(forKey: "monitorSessions")
@@ -108,6 +130,8 @@ enum Grouping: String, CaseIterable, Identifiable {
     var inventory = Inventory()
     var loaded = false
     var busy = false
+    var launching: Game?
+    var filters = LibraryFilters()
     var query = ""
     var selected: String?
     var sheet: Sheet?
@@ -115,12 +139,11 @@ enum Grouping: String, CaseIterable, Identifiable {
     var refreshed: Date?
     var initialError: String?
     var visible: [Game] {
-        let search = query.trimmingCharacters(in: .whitespaces)
-        return inventory.games.filter { game in
-            search.isEmpty
-                || [game.title, game.exe, game.bottle.name, game.renderer.rawValue, game.steamID ?? ""]
-                    .joined(separator: " ").localizedStandardContains(search)
-        }
+        filters.apply(inventory.games, query: query, running: Set(activity.running.keys))
+    }
+    func clearFilters() {
+        query = ""
+        filters = LibraryFilters()
     }
     var game: Game? { visible.first { $0.id == selected } }
     func chooseVisible(preferred: String? = nil) {
@@ -150,14 +173,18 @@ enum Grouping: String, CaseIterable, Identifiable {
             if loaded { message = Message(title: "Refresh Failed", detail: error.localizedDescription) }
         }
     }
-    func save(_ settings: GameLayersCore.Settings, select: String? = nil) {
+    func save(_ settings: GameLayersCore.Settings, select: String? = nil, removing: Game? = nil) {
         guard loaded, !busy else { return }
         busy = true
         Task {
             defer { busy = false }
             do {
-                inventory = try await service.update(settings, previous: inventory.settings)
-                if select != nil { query = "" }
+                if let removing {
+                    inventory = try await service.removeEntry(removing, previous: settings)
+                } else {
+                    inventory = try await service.update(settings, previous: inventory.settings)
+                }
+                if select != nil { clearFilters() }
                 chooseVisible(preferred: select)
                 await loadSessions()
                 refreshed = Date()
@@ -196,9 +223,7 @@ enum Grouping: String, CaseIterable, Identifiable {
         }
     }
     func remove(_ game: Game) {
-        var options = inventory.settings
-        options.custom.removeAll { $0.id == game.id }
-        save(options)
+        save(inventory.settings, removing: game)
     }
     func reveal(_ path: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([path])
@@ -228,7 +253,7 @@ struct LibraryView: View {
                                     Button(
                                         "Remove from Library…", systemImage: "minus.circle",
                                         role: .destructive
-                                    ) { removing = game }
+                                    ) { removing = game }.disabled(library.busy)
                                 }
                             }
                         }
@@ -238,8 +263,13 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.sidebar)
+            // Rebuild filtered sections together to avoid reentrant table updates when a filter clears.
+            .id(library.filters)
             .searchable(text: $library.query, placement: .sidebar, prompt: "Search games")
             .navigationSplitViewColumnWidth(min: 210, ideal: 276, max: 380)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                LibraryFilterBar(model: library)
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 LibraryFooter(model: library, grouping: $group)
             }
@@ -257,8 +287,14 @@ struct LibraryView: View {
                         description: Text(error))
                 } else if !library.visible.isEmpty {
                     ContentUnavailableView("Select a Game", systemImage: "sidebar.left")
-                } else if !library.query.isEmpty {
-                    ContentUnavailableView.search(text: library.query)
+                } else if !library.query.isEmpty || library.filters != LibraryFilters() {
+                    ContentUnavailableView {
+                        Label("No Matching Games", systemImage: "line.3.horizontal.decrease.circle")
+                    } description: {
+                        Text("Try another search or clear the active filters.")
+                    } actions: {
+                        Button("Clear Search and Filters") { library.clearFilters() }
+                    }
                 } else {
                     ContentUnavailableView {
                         Label("Add Your Games", systemImage: "gamecontroller")
@@ -291,9 +327,15 @@ struct LibraryView: View {
                 }
         }
         .onChange(of: library.query) { library.chooseVisible() }
+        .onChange(of: library.filters) { library.chooseVisible() }
+        .onChange(of: Set(library.activity.running.keys)) {
+            if library.filters.status == .running { library.chooseVisible() }
+        }
         .onChange(of: library.selected) { _, new in
             library.backupFeedback = nil
-            if let new, library.query.isEmpty { UserDefaults.standard.set(new, forKey: "selectedGame") }
+            if let new, library.query.isEmpty, library.filters == LibraryFilters() {
+                UserDefaults.standard.set(new, forKey: "selectedGame")
+            }
         }
         .onChange(of: phase) { _, new in
             if new == .active, library.loaded, library.sheet == nil, !library.busy { library.reload() }
@@ -304,6 +346,7 @@ struct LibraryView: View {
             case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
+            case .manage(let game): ManagementView(game: game, model: library)
             case .edit(let game): EntryEditor(model: library, game: game)
             case .checks(let title, let checks): ChecksView(title: title, checks: checks)
             }
@@ -317,6 +360,19 @@ struct LibraryView: View {
             Text(library.message?.detail ?? "")
         }
         .alert(
+            "Open the linked shortcut?",
+            isPresented: Binding(
+                get: { library.launching != nil }, set: { if !$0 { library.launching = nil } }),
+            presenting: library.launching
+        ) { game in
+            Button("Cancel", role: .cancel) {}
+            Button("Open Shortcut") { library.openShortcut(game) }
+        } message: { game in
+            Text(
+                "\(game.title) · \(game.bottle.name)\n\nOpen \(game.management.shortcut?.name ?? "shortcut") with macOS? The shortcut controls what starts."
+            )
+        }
+        .alert(
             "Remove this entry?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
@@ -324,7 +380,9 @@ struct LibraryView: View {
             Button("Remove", role: .destructive) { library.remove(game) }
             Button("Cancel", role: .cancel) {}
         } message: { game in
-            Text("This removes \(game.title) from Game Layers. Its files, saves and backups stay in place.")
+            Text(
+                "Remove \(game.title), its favorite, banner copy and shortcut link from Game Layers? Original files, saves, shortcuts and backups stay in place."
+            )
         }
     }
 }
@@ -338,6 +396,10 @@ struct SidebarRow: View {
                 .frame(width: 19).accessibilityHidden(true)
             Text(game.title).lineLimit(2).help(game.title + " · " + game.bottle.name)
             Spacer(minLength: 1)
+            if game.management.favorite {
+                Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption).accessibilityLabel(
+                    "Favorite")
+            }
             if game.running || observing {
                 Image(systemName: "play.fill").font(.caption).accessibilityLabel("Running")
             }

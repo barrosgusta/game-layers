@@ -77,7 +77,7 @@ struct MonitoringMenu: View {
             ForEach(model.inventory.games) { game in
                 if let row = model.activity.running[game.id] {
                     Button {
-                        model.query = ""
+                        model.clearFilters()
                         model.selected = game.id
                         show()
                     } label: {

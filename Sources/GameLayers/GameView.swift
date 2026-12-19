@@ -37,8 +37,9 @@ struct GameView: View {
             executable: game.executable)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                GameBanner(game: game, running: running)
+                GameBanner(game: game, running: running, service: model.service)
                 VStack(alignment: .leading, spacing: 18) {
+                    GameControls(game: game, model: model)
                     ForEach(model.inventory.warnings, id: \.self) { warning in
                         Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(
                             .callout)

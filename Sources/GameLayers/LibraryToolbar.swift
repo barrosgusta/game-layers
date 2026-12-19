@@ -58,6 +58,18 @@ struct GameActions: View {
     let model: LibraryModel
     let game: Game
     var body: some View {
+        Button(
+            game.management.favorite ? "Remove from Favorites" : "Add to Favorites",
+            systemImage: game.management.favorite ? "star.slash" : "star"
+        ) { model.favorite(game) }
+        .disabled(model.busy || game.management.unreadable)
+        Button("Manage Game…", systemImage: "slider.horizontal.3") { model.sheet = .manage(game) }
+            .disabled(model.busy || game.management.unreadable)
+        if game.management.shortcut != nil {
+            Button("Launch Game…", systemImage: "play.fill") { model.launching = game }.disabled(
+                !model.canOpen(game))
+        }
+        Divider()
         Button("Compatibility Profile…", systemImage: "checklist") { model.sheet = .doctor(game, .profile) }
             .disabled(model.busy)
         Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
@@ -125,8 +137,11 @@ struct LibraryFooter: View {
             }
             let count = model.inventory.games.count
             let bottles = model.inventory.bottles.count
+            let filtering = model.filters != LibraryFilters() || !model.query.isEmpty
             Text(
-                "\(count) \(count == 1 ? "entry" : "entries") · \(bottles) \(bottles == 1 ? "bottle" : "bottles")"
+                filtering
+                    ? "\(model.visible.count) of \(count) entries"
+                    : "\(count) \(count == 1 ? "entry" : "entries") · \(bottles) \(bottles == 1 ? "bottle" : "bottles")"
             )
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 2)
