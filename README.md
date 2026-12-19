@@ -2,14 +2,14 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Find a game across bottles and Steam libraries, check its graphics layer, and
-back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems and compare settings with a configuration you tested.
+back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked.
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.5.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.5.0-beta.1)
+[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.6.0-beta.1/Game-Layers-macOS-arm64.zip)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.6.0-beta.1)
 
-The **v0.5.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.6.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Unzip the download and move **Game Layers.app** to Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -40,6 +40,21 @@ Select a game and choose **Library → Compatibility Doctor** (⇧⌘D), the ste
 - **Graphics and exits** combine the inspector’s loaded libraries with local proxy candidates, selected Wine DLL overrides and recent game exits. A local DLL can belong to a mod. Check its origin before making changes. Several loaded graphics libraries leave the active renderer uncertain.
 - **Steam and display** show how many local profiles have launch options for this game and which display settings are saved for supported games. The Doctor cannot identify the active Steam account. Hot Pursuit Remastered shows the saved DisplayMode number and VSync setting when available.
 - **Storage and shader backups** distinguish blocked backups from those that need review. For a USB device that macOS can associate with the game volume, the Doctor shows the negotiated link and flags USB 2.0 or slower. This describes the connection only. No speed test runs. A disconnected mapped library can disappear from the game list. Reconnect it and refresh the library with ⌘R.
+
+### Compatibility profiles
+
+Select a game and choose **Library → Compatibility Profile** (⇧⌘P) or open **Profile** in Compatibility Doctor. After trying the game, choose **Record Test**, review the captured settings and confirm what happened. You can record successful play, play with issues, reaching the menu only or a failed launch. For **Played with issues**, select at least one issue, such as controls or a crash on exit.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/profile-dark.png">
+  <img src="docs/screenshots/profile-light.png" width="650" alt="Coastline Rally has controls and exit issues. The profile compares the current DXVK setup with an earlier successful D3DMetal test.">
+</picture>
+
+- **Settings guidance** compares the current layer, MSync and available runtime versions with a successful setup or Known Good for the same installation and Steam build. A custom entry may have no build number. The app suggests checks and leaves settings untouched.
+- **Your tests** shows the latest result for each set of recorded values alongside earlier tests. Expand a result to see its notes and what changed. A newer failure supersedes a success with the same settings. If no record matches the current configuration, try the game again before drawing conclusions.
+- **Session evidence** summarizes up to 20 observations across setups. Loaded libraries and clean exits cannot establish playability. A separate [published Hot Pursuit Remastered test](https://github.com/barrosgusta/d3dmetal-stagein-fix/blob/v0.1.0-beta.1/docs/architecture.md#hot-pursuit-gameplay-test) appears only for the matching Steam executable and build 10351285. It has no effect on your local result.
+
+Each game has a local file in **Compatibility Profiles** beside Library.json. The app checks the configuration and history again before saving. At the 2 MiB limit, choose an older test to remove. **Remove Test** asks for confirmation and leaves Known Good and session history intact. Notes are plain text. Keep sensitive information out of them. Diagnostic exports omit your test records.
 
 ### Known-good snapshots
 
@@ -90,7 +105,7 @@ if a game is missing or its graphics layer looks wrong.
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
 
-All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The 0.5 Doctor and comparison screenshots appear earlier in this guide.
+All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6.
 
 ## Use
 

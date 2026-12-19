@@ -18,6 +18,8 @@ Run the Doctor against a disposable Steam library with two profiles and a custom
 
 Save a known-good configuration with a test note. Change one fixture setting and refresh. Check the saved and current columns, then reopen the app. Try a stale update and an offline game. Confirm that the saved reference survives both. Replace and remove it explicitly. Verify the Markdown contains no notes or fingerprints and the snapshot contains no captured commands or paths. The Doctor runs the file checks only. The optional managed helper checks remain in Run Checks.
 
+Open Compatibility Profile with ⇧⌘P in a disposable library. Record a successful test, then change one setting and record a limitation. Verify the tested and current values, the issue list and the confirmation step. Record a failed launch with the same settings and check that it supersedes the earlier result. Reopen the profile, remove a test and check that Known Good and sessions survive. Change the Steam build and make sure the previous build no longer supplies guidance. Verify that sessions and published reports alone never establish a local play result. Keep all test notes and profile files out of diagnostic exports and distribution archives.
+
 ## Prepare a beta
 
 1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.
