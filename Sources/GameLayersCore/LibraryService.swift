@@ -29,11 +29,15 @@ package actor LibraryService {
         self.settingsFile = settingsFile
         self.runtimeLocations = runtimeLocations
     }
+    package func systemCheck() throws -> SystemCheck {
+        SystemCheck.current(settings: try Settings.load(from: settingsFile))
+    }
     package func scan() throws -> Inventory {
         let settings = try Settings.load(from: settingsFile)
         var inventory = Discovery(
             settings: settings, processes: try Processes.current(), cacheRoot: Discovery.defaultCache
         ).scan()
+        inventory.hasSavedSettings = settingsFile.exists
         for index in inventory.games.indices {
             let id = inventory.games[index].id
             do { inventory.games[index].management = try management.load(id) } catch {
@@ -109,7 +113,8 @@ package actor LibraryService {
         let lock = settings.backupRoot.appending(path: ".operations.lock")
         let fd = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         try lockForUpdate(
-            fd, unavailable: "Cannot write to the backup location.", busy: "Another backup operation is in progress.")
+            fd, unavailable: "Cannot write to the backup location.",
+            busy: "Another backup operation is in progress.")
         defer { finishUpdate(fd) }
         func idle() throws {
             let names = try Processes.current()

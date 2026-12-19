@@ -182,6 +182,7 @@ package struct Game: Identifiable, Sendable {
     package var cacheKey: String { steamID ?? id }
 }
 package struct Inventory: Sendable {
+    var hasSavedSettings = false
     package var settings = Settings()
     package var bottles: [Bottle] = []
     package var games: [Game] = []

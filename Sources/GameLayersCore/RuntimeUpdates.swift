@@ -57,22 +57,7 @@ package struct CrossOverRelease: Sendable, Equatable {
         guard let url = URL(string: "https://www.codeweavers.com/xml/versions/cxmac.xml") else {
             throw unavailable
         }
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(from: url)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
-            http.expectedContentLength <= limit
-        else { throw unavailable }
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < limit else { throw unavailable }
-            data.append(byte)
-        }
+        let data = try await ReleaseFeed.read(URLRequest(url: url), limit: limit, unavailable: unavailable)
         return try parse(data)
     }
 
@@ -87,13 +72,6 @@ package struct CrossOverRelease: Sendable, Equatable {
         guard parser.parse(), parser.parserError == nil, let latest = reader.latest else { throw unavailable }
         return latest
     }
-}
-
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest
-    ) async -> URLRequest? { nil }
 }
 
 /// Read only the Mac feed's stable release metadata. Ignore release HTML and all download URLs.

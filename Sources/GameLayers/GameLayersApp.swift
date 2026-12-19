@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.defaultSize(width: 1140, height: 774)
             .windowResizability(.contentMinSize)
             .commands {
+                GuideCommands(library: library)
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
@@ -80,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 enum Sheet: Identifiable {
+    case welcome, system, updates
     case add
     case runtimes
     case doctor(Game, DoctorPage = .findings)
@@ -89,6 +91,9 @@ enum Sheet: Identifiable {
     case report(String)
     var id: String {
         switch self {
+        case .welcome: "welcome"
+        case .system: "system"
+        case .updates: "updates"
         case .doctor: "doctor"
         case .runtimes: "runtimes"
         case .add: "add"
@@ -123,23 +128,31 @@ enum Grouping: String, CaseIterable, Identifiable {
     let monitor = SessionMonitor()
     @ObservationIgnored var polling: Task<Void, Never>?
     var monitoring = UserDefaults.standard.bool(forKey: "monitorSessions")
-    var activity = MonitorState()
+    var activity = MonitorState() {
+        didSet {
+            if filters.status == .running && activity.running.keys != oldValue.running.keys {
+                updateVisible()
+            }
+        }
+    }
     var monitorError: String?
     var observation: (gameID: String, exe: URL?, report: LiveReport)?
     var backupFeedback: (gameID: String, message: Message)?
-    var inventory = Inventory()
+    var inventory = Inventory() { didSet { updateVisible() } }
     var loaded = false
     var busy = false
     var launching: Game?
-    var filters = LibraryFilters()
-    var query = ""
+    var filters = LibraryFilters() { didSet { updateVisible() } }
+    var query = "" { didSet { updateVisible() } }
     var selected: String?
     var sheet: Sheet?
     var message: Message?
     var refreshed: Date?
     var initialError: String?
-    var visible: [Game] {
-        filters.apply(inventory.games, query: query, running: Set(activity.running.keys))
+    // All toolbar commands and the sidebar share one result until a filter input changes.
+    private(set) var visible: [Game] = []
+    private func updateVisible() {
+        visible = filters.apply(inventory.games, query: query, running: Set(activity.running.keys))
     }
     func clearFilters() {
         query = ""
@@ -162,8 +175,15 @@ enum Grouping: String, CaseIterable, Identifiable {
         do {
             let scan = try await service.scan()
             if Task.isCancelled { return }
+            let defaults = UserDefaults.standard
+            let prior = defaults.string(forKey: "selectedGame")
+            if !loaded, sheet == nil,
+                scan.needsWelcome(hasVisited: prior != nil || defaults.bool(forKey: "visitedWelcome"))
+            {
+                sheet = .welcome
+            }
             inventory = scan
-            chooseVisible(preferred: loaded ? nil : UserDefaults.standard.string(forKey: "selectedGame"))
+            chooseVisible(preferred: loaded ? nil : prior)
             refreshed = Date()
             loaded = true
             initialError = nil
@@ -342,6 +362,11 @@ struct LibraryView: View {
         }
         .sheet(item: $library.sheet) { item in
             switch item {
+            case .welcome:
+                WelcomeView(model: library)
+                    .onAppear { UserDefaults.standard.set(true, forKey: "visitedWelcome") }
+            case .system: SystemCheckView(service: library.service)
+            case .updates: AppUpdatesView()
             case .doctor(let game, let page): DoctorView(game: game, service: library.service, page: page)
             case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
