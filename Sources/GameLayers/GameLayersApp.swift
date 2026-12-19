@@ -22,6 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("Runtime Manager…") { library.sheet = .runtimes }
+                        .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(library.busy)
+                    Divider()
                     Button("Compatibility Profile…") {
                         if let game = library.game { library.sheet = .doctor(game, .profile) }
                     }
@@ -59,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 enum Sheet: Identifiable {
     case add
+    case runtimes
     case doctor(Game, DoctorPage = .findings)
     case checks(String, [Check])
     case edit(Game)
@@ -66,6 +70,7 @@ enum Sheet: Identifiable {
     var id: String {
         switch self {
         case .doctor: "doctor"
+        case .runtimes: "runtimes"
         case .add: "add"
         case .checks: "checks"
         case .edit: "edit"
@@ -296,6 +301,7 @@ struct LibraryView: View {
         .sheet(item: $library.sheet) { item in
             switch item {
             case .doctor(let game, let page): DoctorView(game: game, service: library.service, page: page)
+            case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
             case .edit(let game): EntryEditor(model: library, game: game)

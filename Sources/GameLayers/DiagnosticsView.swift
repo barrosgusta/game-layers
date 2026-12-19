@@ -108,6 +108,8 @@ struct GameInspector: View {
                 }
             }
             Section {
+                Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
+                    .help("Check versions and review upgrades (⇧⌘R)").disabled(model.busy)
                 DisclosureGroup("Installed runtimes", isExpanded: $showInstalled) {
                     if let installed {
                         if installed.isEmpty {

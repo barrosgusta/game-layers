@@ -44,6 +44,10 @@ struct LibraryToolbar: CustomizableToolbarContent {
             Toggle("Inspector", systemImage: "sidebar.right", isOn: $inspecting)
                 .help(inspecting ? "Hide inspector" : "Show inspector")
         }.visibilityPriority(.high)
+        ToolbarItem(id: "library.runtimes") {
+            Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
+                .help("Runtime Manager (⇧⌘R)").disabled(model.busy)
+        }.defaultCustomization(.hidden)
         ToolbarItem(id: "library.settings") {
             SettingsLink { Label("Settings", systemImage: "gearshape") }
         }.defaultCustomization(.hidden)
@@ -57,6 +61,8 @@ struct GameActions: View {
         Button("Compatibility Profile…", systemImage: "checklist") { model.sheet = .doctor(game, .profile) }
             .disabled(model.busy)
         Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
+            .disabled(model.busy)
+        Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
             .disabled(model.busy)
         Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }.disabled(!game.present)
         Button("Edit Entry…", systemImage: "pencil") { model.sheet = .edit(game) }.disabled(model.busy)
