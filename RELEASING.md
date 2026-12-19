@@ -26,6 +26,12 @@ Use a disposable library and the ⇧⌘R command. Confirm that opening or refres
 
 Compare two fixture apps with the same CrossOver build and different framework bytes. Try a second installation, a linked Wine tree, a missing layer and a newer OS requirement. Verify that the review warns about shared dependencies and preserves ambiguous Steam evidence. Save a checkpoint, modify a fixture and refresh. Verify a stale replacement is rejected and a confirmed removal leaves the library intact. Keep raw paths, game names and release feed contents out of distributed files.
 
+## Verify game management
+
+Use a disposable library with a repeated Steam ID across two bottles, a custom game and an offline entry. Check favorites after reopening, multi-word search, combined filters and the empty state. Toggle Favorites on and off in a narrow window and check the sidebar and inspector for overlapping controls. Preview, cancel, replace and reset a sample banner. Verify the source image remains untouched and the saved copy omits source metadata.
+
+Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
+
 ## Prepare a beta
 
 1. Verify the bundle identifier, numeric version, build number, copyright and MIT license. Use the full prerelease version in the Git tag, release title and README links.

@@ -1,15 +1,15 @@
 # Game Layers
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
-Find a game across bottles and Steam libraries, check its graphics layer, and
-back up its shader cache before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver.
+Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
+back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver.
 
 ## Download
 
-[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.7.0-beta.1/Game-Layers-macOS-arm64.zip)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.7.0-beta.1)
+[Download Game Layers for macOS (ZIP)](https://github.com/barrosgusta/game-layers/releases/download/v0.8.0-beta.1/Game-Layers-macOS-arm64.zip)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.8.0-beta.1)
 
-The **v0.7.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.8.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Unzip the download and move **Game Layers.app** to Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -27,6 +27,22 @@ You can also [build from source](#build-from-source).
 | Azimuth | Launcher executable | Inspection only |
 
 The scanner recognizes standard Windows Steam installations inside bottles and mapped library drives. Redistributables are skipped. Other tools installed through Steam may be listed. An unrecognized backend remains visible. The displayed settings are evidence from files. Only a running process can establish which libraries actually loaded.
+
+## Game management
+
+Select a game and choose **Manage Game** (⇧⌘M) below its banner, in the Library menu or from the game’s context menu. The editor previews the banner. Save applies the changes and Cancel discards them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/manage-dark.png">
+  <img src="docs/screenshots/manage-light.png" width="570" alt="Manage Game for fictional Coastline Rally with a favorite star, a custom sunset banner and a linked CrossOver shortcut.">
+</picture>
+
+- **Favorites** — Click the star or press ⇧⌘F to toggle a favorite. Select **Favorites** in the sidebar to show just those entries. Two bottles with the same Steam game can have different favorites, banners and shortcuts.
+- **Filters** — Combine source, status, bottle and graphics layer with requirements for shader backups, custom artwork or a linked shortcut. Search words can match different fields, including the title, bottle, executable, layer and Steam ID. The footer shows how many entries match. Clear the filters to return to the full library.
+- **Banner artwork** — Choose a single JPEG, PNG or HEIC image up to 16 MiB and 60 megapixels. Game Layers creates a local JPEG copy up to 2,400 pixels on its longest side. Wide images work best. **Use Default** returns to local Steam artwork or the built-in banner without modifying your original.
+- **Launch shortcuts** — Choose an existing CrossOver game shortcut (.app) for the selected bottle, often in the CrossOver folder inside your user Applications folder. Save, then click **Launch** or press ⌘Return and confirm the app to open. **Unlink** removes the association. Adding a game or choosing its Windows executable never launches it.
+
+Choose only shortcuts you trust. The app checks the CrossOver Menu Helper layout, bottle name, explicit Steam IDs when recognizable, and the saved metadata and executable fingerprints. A shortcut can delegate to a separate file or launcher. Verify the target yourself, especially with multiple Steam accounts. If the app, bottle or executable path changes, review and link the shortcut again. Opening a shortcut hands it to macOS. Check the inspector or the game itself to verify what started.
 
 ## Runtime Manager
 
@@ -133,7 +149,7 @@ if a game is missing or its graphics layer looks wrong.
 
 [Dark mode](docs/screenshots/game-layers-dark.png) · [Light mode](docs/screenshots/game-layers-light.png)
 
-All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6 and Runtime Manager shows 0.7. Runtime versions and fingerprints in the examples are illustrative.
+All screenshots use a fictional game and sample data. The overview above shows the 0.4 library layout. The Doctor and Known Good examples show 0.5. The compatibility profile shows 0.6 and Runtime Manager shows 0.7. The Manage Game example shows 0.8. Runtime versions and fingerprints in the examples are illustrative.
 
 ## Use
 
@@ -141,7 +157,7 @@ All screenshots use a fictional game and sample data. The overview above shows t
 2. Browse by graphics layer or bottle, or search for a title, Steam app ID or executable. Press **⌘R** after moving a game or reconnecting a drive.
 3. For standalone games, use **Add Game** (⌘N) and select a bottle and Windows executable. For a Steam game with several executables, use **Edit Entry** to choose the one that renders the game.
 4. Customize the toolbar by Control-clicking it and choosing **Customize Toolbar**. The sidebar groups games by graphics layer, bottle or all games. Widen the window for a two-column layout.
-5. Select **Run Checks** to check installation files. Start games from Steam or CrossOver as usual.
+5. Select **Run Checks** to check installation files. Start games from Steam, CrossOver or a linked game shortcut.
 
 ## Shader cache backups
 
@@ -166,6 +182,8 @@ open "dist/Game Layers.app"
 The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Steam configuration is read-only.
 
 ## Privacy and distribution
+
+The **Game Management** folder beside Library.json holds per-entry favorites, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite and shortcut link. The original files stay in place.
 
 RuntimeCheckpoint.json sits beside Library.json. It stores component versions, fingerprints, source categories and hashed locations. It excludes app names, game titles, raw paths, Steam options and notes. Diagnostic exports omit the checkpoint. Runtime Manager uses a temporary network session for the manual CrossOver check. It sends no account, path, fingerprint or installed version to the feed.
 
