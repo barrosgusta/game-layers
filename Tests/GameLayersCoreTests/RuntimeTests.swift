@@ -94,3 +94,27 @@ private let shared = "/CrossOver/lib64/apple_gptk/external/libd3dshared.dylib"
     try Data("D9MT_ASYNC\0".utf8).write(to: file)
     #expect(!RuntimeCatalog.isD9MT(file))
 }
+
+@Test func largeMappingScanIncludesModulesBeyondOriginalLimit() throws {
+    let metal = "/Runtime/D3DMetal.framework/D3DMetal"
+    let paths = LiveRenderer.collect { index in
+        if index == 40553 { return .end }
+        let file = index == 1 ? exe.path : index == 40552 ? metal : nil
+        return .mapping(index, 1, file)
+    }
+    let files = try #require(paths)
+    #expect(files == [exe.path, metal])
+    #expect(LiveRenderer.classify(pid: 10, files: files, executable: exe).layers == [.d3dMetal])
+}
+
+@Test func incompleteRegionScansNeverReturnPartialEvidence() {
+    for invalid in [
+        LiveRenderer.Region.failed, .mapping(0, 1, nil), .mapping(2, 0, nil),
+        .mapping(.max, 1, nil),
+    ] {
+        let files = LiveRenderer.collect { $0 == 0 ? .mapping(0, 1, exe.path) : invalid }
+        #expect(files == nil)
+    }
+    #expect(LiveRenderer.collect { _ in .end } == nil)
+    #expect(LiveRenderer.collect { .mapping($0, 1, nil) } == nil)
+}

@@ -36,33 +36,52 @@ package struct LiveReport: Sendable, Equatable {
 }
 
 enum LiveRenderer {
+    enum Region {
+        case mapping(UInt64, UInt64, String?)
+        case end, failed
+    }
+
+    // Large Wine processes can have tens of thousands of anonymous mappings.
+    // Require a complete walk and keep a safety bound for a changing address space.
+    static func collect(_ read: (UInt64) -> Region) -> Set<String>? {
+        var next: UInt64 = 0
+        var paths = Set<String>()
+        for _ in 0..<262_144 {
+            if Task.isCancelled { return nil }
+            switch read(next) {
+            case .end: return next == 0 ? nil : paths
+            case .failed: return nil
+            case .mapping(let address, let length, let path):
+                let (end, overflow) = address.addingReportingOverflow(length)
+                guard length > 0, !overflow, end > next else { return nil }
+                next = end
+                if let path { paths.insert(path) }
+            }
+        }
+        return nil
+    }
+
     // Request file names only. No task port, debug attach or process memory reads.
     static func paths(for pid: Int32) -> Set<String>? {
         var region = proc_regionwithpathinfo()
         let size = Int32(MemoryLayout.size(ofValue: region))
-        var next: UInt64 = 0
-        var paths = Set<String>()
-        for _ in 0..<32768 {
-            if Task.isCancelled { return nil }
+        return collect { next in
             let count = proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, next, &region, size)
             guard count == size else {
-                // Darwin returns EINVAL after the final mapping. Discard partial scans on errors.
-                return count == 0 && errno == EINVAL && next != 0 ? paths : nil
+                // Darwin returns EINVAL after the final mapping.
+                return count == 0 && errno == EINVAL ? .end : .failed
             }
-            let (end, overflow) = region.prp_prinfo.pri_address.addingReportingOverflow(
-                region.prp_prinfo.pri_size)
-            guard !overflow, end > next else { return nil }
-            next = end
-            withUnsafeBytes(of: &region.prp_vip.vip_path) { raw in
-                guard raw.first == 47, let length = raw.firstIndex(of: 0) else { return }
+            let path: String? = withUnsafeBytes(of: &region.prp_vip.vip_path) { raw in
+                guard raw.first == 47, let length = raw.firstIndex(of: 0) else { return nil }
                 let path = String(decoding: raw[..<length], as: UTF8.self)
                 let ext = (path as NSString).pathExtension.lowercased()
                 if ["exe", "dll", "so", "dylib"].contains(ext) || path.hasSuffix("/D3DMetal") {
-                    paths.insert(path)
+                    return path
                 }
+                return nil
             }
+            return .mapping(region.prp_prinfo.pri_address, region.prp_prinfo.pri_size, path)
         }
-        return nil
     }
 
     static func inspect(
