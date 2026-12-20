@@ -24,7 +24,9 @@ struct AdvancedConfigurationView: View {
     @State private var saved = false
     @State private var crossOver: NSRunningApplication?
     @State private var confirmingQuit = false
-    @State private var checking = false
+    // Coalesce automatic and manual checks. Apply independently revalidates
+    // the live processes and reviewed settings before writing.
+    @State private var checkInFlight = false
     @State private var quitIssue: String?
     @Environment(\.scenePhase) private var phase
 
@@ -249,9 +251,9 @@ struct AdvancedConfigurationView: View {
     }
 
     private func recheck() async {
-        guard !working, !checking, !confirmingQuit, let old = review, old.scope == scope else { return }
-        checking = true
-        defer { checking = false }
+        guard !working, !checkInFlight, !confirmingQuit, let old = review, old.scope == scope else { return }
+        checkInFlight = true
+        defer { checkInFlight = false }
         let lastScope = scope
         do {
             let reason = try await model.service.advancedBlock(game, scope: lastScope)
@@ -352,10 +354,10 @@ struct AdvancedConfigurationView: View {
                     restoring = false
                 }.keyboardShortcut(.cancelAction)
                 Button("Check Again", systemImage: "arrow.clockwise") { Task { await recheck() } }
-                    .disabled(checking).help("Recheck running apps and keep this preview")
+                    .help("Recheck running apps and keep this preview")
                 Spacer()
                 Button(restoring ? "Restore Values" : "Apply Changes") { apply() }
-                    .buttonStyle(.borderedProminent).disabled(!ready || blocked != nil || checking)
+                    .buttonStyle(.borderedProminent).disabled(!ready || blocked != nil)
             } else {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await load(keepDraft: true) } }
                     .help(
