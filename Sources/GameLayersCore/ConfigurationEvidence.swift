@@ -49,12 +49,25 @@ struct SteamEvidence: Sendable {
     // Read the Steam apps tree only. Controller mappings can contain the very same numeric key.
     // An empty string means no option was found. Malformed or duplicate data stays unknown.
     static func option(_ text: String, app: String) -> String? {
+        launchSlot(text, app: app)?.raw
+    }
+
+    struct LaunchSlot {
+        var raw = ""
+        var value: Range<Int>?
+        var keyStart: Int?
+        var close: Int?
+    }
+
+    // UTF-8 byte offsets keep unrelated tokens, comments and line endings intact.
+    static func launchSlot(_ text: String, app: String) -> LaunchSlot? {
         let target = ["userlocalconfigstore", "software", "valve", "steam", "apps"]
         var stack = [String]()
         var pending: String?
         var sawApps = false
         var sawGame = false
-        var value: String?
+        var slot = LaunchSlot()
+        var keyStart = 0
         let bytes = Array(text.utf8)
         var index = 0
         while index < bytes.count {
@@ -67,6 +80,7 @@ struct SteamEvidence: Sendable {
                 while index < bytes.count && bytes[index] != 10 { index += 1 }
             case 123:  // {
                 guard let key = pending, stack.count < 64 else { return nil }
+                if key == "launchoptions", stack == target + [app] { return nil }
                 stack.append(key)
                 pending = nil
                 if stack == target {
@@ -77,6 +91,7 @@ struct SteamEvidence: Sendable {
                     sawGame = true
                 }
             case 125:  // }
+                if stack == target + [app] { slot.close = index - 1 }
                 guard pending == nil, stack.popLast() != nil else { return nil }
             case 34:  // quoted token
                 let start = index
@@ -88,19 +103,23 @@ struct SteamEvidence: Sendable {
                 let token = bytes[start..<index]
                 index += 1
                 if let key = pending {
+                    if (stack == target && key == app) || stack + [key] == target { return nil }
                     if key == "launchoptions", stack == target + [app] {
-                        guard value == nil else { return nil }
-                        value = String(decoding: token, as: UTF8.self)
+                        guard slot.value == nil else { return nil }
+                        slot.value = start..<(index - 1)
+                        slot.keyStart = keyStart
+                        slot.raw = String(decoding: token, as: UTF8.self)
                     }
                     pending = nil
                 } else {
+                    keyStart = start - 1
                     pending = String(decoding: token, as: UTF8.self).lowercased()
                 }
             default: return nil
             }
         }
         guard sawApps, stack.isEmpty, pending == nil else { return nil }
-        return value ?? ""
+        return slot
     }
 }
 

@@ -18,6 +18,7 @@ package enum ConfigurationField: String, CaseIterable, Codable, Sendable {
     case proxies = "Local DLLs"
     case files = "Local file digest"
     case overrides = "DLL override digest"
+    case environment = "Graphics environment digest"
     case launch = "Steam launch digest"
     case cache = "Shader cache"
     case gpu = "GPU digest"
@@ -27,7 +28,9 @@ package enum ConfigurationField: String, CaseIterable, Codable, Sendable {
     var isRuntime: Bool {
         [.crossOver, .wine, .sidecar, .metal, .dxvk, .dxmt, .runtime].contains(self)
     }
-    var isDigest: Bool { [.files, .overrides, .launch, .gpu, .runtime, .location].contains(self) }
+    var isDigest: Bool {
+        [.files, .overrides, .environment, .launch, .gpu, .runtime, .location].contains(self)
+    }
 }
 
 package struct ConfigurationRow: Identifiable, Sendable {
@@ -79,6 +82,13 @@ struct GameConfiguration: Codable, Hashable, Sendable {
         }
         fields[.files] = digest(overrides.files)
         fields[.overrides] = digest(overrides.rules.sorted())
+        let bottleConfig = game.bottle.root.appending(path: "cxbottle.conf")
+        if let data = RuntimeCatalog.read(bottleConfig, limit: 1 << 20),
+            let doc = try? AdvancedDocument(data, scope: .environment, subject: ""), !doc.values.isEmpty
+        {
+            fields[.environment] = fingerprint(
+                doc.values.keys.sorted().map { $0 + "=" + (doc.values[$0] ?? "") })
+        }
         if let environment {
             fields[.gpu] = environment.gpu
             fields[.runtime] = environment.runtime.map { fingerprint([$0]) } ?? "Unknown"
@@ -128,7 +138,8 @@ struct KnownGoodStore: Sendable {
             at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         try lockForUpdate(
-            fd, unavailable: "Cannot open the snapshot folder.", busy: "Another snapshot update is in progress.")
+            fd, unavailable: "Cannot open the snapshot folder.",
+            busy: "Another snapshot update is in progress.")
         defer { finishUpdate(fd) }
         let saved = try load(id)
         try require(saved == previous, "The saved snapshot changed. Refresh before continuing.")

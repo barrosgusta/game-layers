@@ -72,23 +72,11 @@ struct DisplayTarget: Equatable {
         return item
     }
 
-    func read() throws -> Data {
-        // Take a bounded snapshot from one descriptor. A mapped view could change under
-        // the comparison if a launcher wrote to the same inode during the review.
-        guard file.canonical.path == file.path else { throw Self.unsafe }
-        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-        guard fd >= 0 else { throw Self.unsafe }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var attributes = stat()
-        let limit = format == .retina ? 8 << 20 : 512 << 10
-        guard fstat(fd, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
-            attributes.st_nlink == 1, attributes.st_size > 0, attributes.st_size <= limit,
-            let bytes = try handle.read(upToCount: Int(attributes.st_size) + 1),
-            bytes.count == attributes.st_size
-        else { throw Self.unsafe }
-        return bytes
+    var settingsFile: VerifiedSettingsFile {
+        VerifiedSettingsFile(file: file, limit: format == .retina ? 8 << 20 : 512 << 10)
     }
+
+    func read() throws -> Data { try settingsFile.read() }
 }
 
 // One reversible change per physical profile. Never persist a registry dump, account names,
@@ -148,95 +136,28 @@ struct DisplayStore {
         _ value: DisplayValue, to target: DisplayTarget, reviewed: DisplayReview,
         recheck: () throws -> Void
     ) throws {
-        let fm = FileManager.default
         guard reviewed.blocked == nil, reviewed.owner == target.owner, let original = reviewed.current,
             value != original, value.valid(for: target.format),
             value != .retina(nil) || reviewed.previous == .retina(nil),
             (reviewed.scope == .bottle) == (target.format == .retina)
         else { throw Self.stale }
-        guard !root.linked else { throw Self.damaged }
-        if !root.exists {
-            try fm.createDirectory(
-                at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        }
-        guard root.directory, root.canonical.path == root.path else { throw Self.damaged }
-        let fd = open(root.appending(path: ".lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        try lockForUpdate(
-            fd, unavailable: "Display backups unavailable.", busy: "Another display edit is in progress.")
-        defer { finishUpdate(fd) }
-        let file = target.file
-        let handle = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-        try lockForUpdate(
-            handle, unavailable: "Display file unavailable.", busy: "The display file is in use.")
-        defer { finishUpdate(handle) }
-        let bytes = try target.read()
-        guard Data(SHA256.hash(data: bytes)) == reviewed.digest,
-            try record(target).1 == reviewed.backupDigest
-        else { throw Self.stale }
-        let doc = try DisplayDocument(bytes, format: target.format)
-        guard doc.value == original, try doc.encoded(original) == bytes else { throw DisplayDocument.invalid }
-        let replacement = try doc.encoded(value)
-        guard
-            try value == .retina(nil)
-                || DisplayDocument(replacement, format: target.format).encoded(original) == bytes
-        else { throw DisplayDocument.invalid }
-
-        let backup = backupFile(target)
-        let previous = backup.exists ? try Data(contentsOf: backup) : nil
-        let row = DisplayBackup(owner: target.owner, before: original, after: value)
-        let json = try JSONEncoder().encode(row)
-        let temp = file.deletingLastPathComponent().appending(path: ".GameLayers-\(UUID().uuidString).tmp")
-        try fm.copyItem(at: file, to: temp)
-        var cleanup = true
-        defer { if cleanup { try? fm.removeItem(at: temp) } }
-        guard temp.file, !temp.linked, try Data(contentsOf: temp) == bytes else { throw Self.stale }
-        let staged = open(temp.path, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-        guard staged >= 0 else { throw DisplayTarget.unsafe }
-        let out = FileHandle(fileDescriptor: staged, closeOnDealloc: true)
-        var attributes = stat()
-        guard fstat(staged, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
-            attributes.st_nlink == 1
-        else { throw DisplayTarget.unsafe }
-        try out.truncate(atOffset: 0)
-        try out.write(contentsOf: replacement)
-        try out.synchronize()
-        try out.close()
-        guard try Data(contentsOf: temp) == replacement else { throw Self.stale }
-
-        try recheck()
-        guard try target.read() == bytes, try record(target).1 == reviewed.backupDigest else {
-            throw Self.stale
-        }
-        do {
-            try json.write(to: backup, options: .atomic)
-            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
-            guard try record(target).0 == row else { throw Self.damaged }
-            // Keep the exact old file until we verify both sides of the atomic exchange.
-            guard try target.read() == bytes, renamex_np(temp.path, file.path, UInt32(RENAME_SWAP)) == 0
-            else {
-                throw Problem("Couldn’t exchange the display file. Verify write access and volume support.")
-            }
-            guard (try? Data(contentsOf: temp)) == bytes, (try? target.read()) == replacement else {
-                if (try? target.read()) != replacement
-                    || renamex_np(temp.path, file.path, UInt32(RENAME_SWAP)) != 0
-                {
-                    cleanup = false
-                    throw Problem(
-                        "The file changed during the exchange. The prior file was retained beside it as \(temp.lastPathComponent)."
-                    )
+        try target.settingsFile.commit(
+            root: root, backup: backupFile(target), digest: reviewed.digest,
+            backupDigest: reviewed.backupDigest,
+            prepare: { bytes in
+                let doc = try DisplayDocument(bytes, format: target.format)
+                guard doc.value == original, try doc.encoded(original) == bytes else {
+                    throw DisplayDocument.invalid
                 }
-                throw Self.stale
-            }
-        } catch {
-            if cleanup {
-                if let previous {
-                    try previous.write(to: backup, options: .atomic)
-                } else if backup.file {
-                    try fm.removeItem(at: backup)
-                }
-            }
-            throw error
-        }
+                let replacement = try doc.encoded(value)
+                guard
+                    try value == .retina(nil)
+                        || DisplayDocument(replacement, format: target.format).encoded(original) == bytes
+                else { throw DisplayDocument.invalid }
+
+                let row = DisplayBackup(owner: target.owner, before: original, after: value)
+                return (replacement, try JSONEncoder().encode(row))
+            }, recheck: recheck)
     }
 }
 
@@ -248,7 +169,7 @@ extension LibraryService {
 
     static func displayBlock(_ game: Game, scope: DisplayScope, processes: Set<String>) -> String? {
         if game.running || processes.contains(game.exe.lowercased()) || Processes.busy(processes) {
-            return "Quit the game, Windows Steam and EA, then refresh before editing."
+            return "Quit the game, Windows Steam and EA, then refresh before applying."
         }
         if scope == .bottle
             && processes.contains(where: {
@@ -256,12 +177,12 @@ extension LibraryService {
                     || $0 == "crossover" || $0.hasSuffix(".exe")
             })
         {
-            return "Quit CrossOver and all Wine sessions before changing bottle HiDPI, then refresh."
+            return "Quit CrossOver and all Wine sessions, then refresh before applying."
         }
         return nil
     }
 
-    private func liveBlock(_ game: Game, scope: DisplayScope) throws -> String? {
+    func liveBlock(_ game: Game, scope: DisplayScope) throws -> String? {
         let list = try Processes.list()
         if let reason = Self.displayBlock(game, scope: scope, processes: Set(list.map(\.name))) {
             return reason
