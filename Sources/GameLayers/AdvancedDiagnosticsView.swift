@@ -28,7 +28,8 @@ struct AdvancedDiagnosticsView: View {
                 ).lineLimit(2)
                 Spacer()
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
-                    .disabled(reading).help("Read local reports, game exits and saved observations again")
+                    .disabled(reading).help(
+                        "Read local reports, launches, exits and saved observations again")
             }
             Picker("Evidence", selection: $section) {
                 ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -96,7 +97,7 @@ struct AdvancedDiagnosticsView: View {
         let access = selected.prefix(128).filter { $0.startAccessingSecurityScopedResource() }
         defer {
             reading = false
-            access.forEach { $0.stopAccessingSecurityScopedResource() }
+            for file in access { file.stopAccessingSecurityScopedResource() }
         }
         do {
             let value = try await service.advancedDiagnostics(game, additional: selected)
@@ -110,12 +111,25 @@ struct AdvancedDiagnosticsView: View {
             stat("Possible matches", data.possible, "questionmark.circle")
             stat("Groups", data.crashes.count, "square.stack")
         }
+        if data.launches.contains(where: { $0.outcome == .timeout }) {
+            HStack {
+                let recent = data.launches.first?.outcome == .timeout
+                Label(
+                    recent ? "Rockstar Launcher timed out" : "Earlier Rockstar Launcher timeout",
+                    systemImage: recent ? "exclamationmark.triangle" : "clock.arrow.circlepath"
+                )
+                .fontWeight(.medium)
+                Spacer()
+                Button("View Launches") { section = .exits }
+            }
+        }
         if data.crashes.isEmpty {
             ContentUnavailableView(
                 "No matching reports", systemImage: "doc.text.magnifyingglass",
                 description: Text(
                     "No macOS crash report could be linked to this executable. Check Recent Exits for Windows errors or add a saved .ips report."
-                ))
+                )
+            ).frame(maxWidth: .infinity)
         } else {
             ForEach([true, false], id: \.self) { exact in
                 let groups = data.crashes.filter { $0.exact == exact }
@@ -173,7 +187,12 @@ struct AdvancedDiagnosticsView: View {
     }
 
     @ViewBuilder private func exits(_ data: AdvancedDiagnostics) -> some View {
-        if data.exits.isEmpty {
+        if !data.launches.isEmpty {
+            RockstarTimeline(launches: data.launches)
+        }
+        if data.exits.isEmpty && !data.launches.isEmpty {
+            Text("No matching game exits in the Steam or EA logs.").foregroundStyle(.secondary)
+        } else if data.exits.isEmpty {
             ContentUnavailableView(
                 "No game exits found", systemImage: "clock",
                 description: Text(
@@ -207,6 +226,39 @@ struct AdvancedDiagnosticsView: View {
             "Up to five recent exits are grouped by code and available Wine module evidence. A nonzero exit alone cannot establish a crash. Wine attribution requires one nearby access violation and one matching module range."
         )
         .font(.callout).foregroundStyle(.secondary)
+    }
+}
+
+struct RockstarTimeline: View {
+    let launches: [RockstarLaunch]
+
+    var body: some View {
+        SectionCard(title: "Rockstar Launcher", symbol: "macwindow") {
+            ForEach(launches) { launch in
+                if launch.id != launches.first?.id { Divider() }
+                HStack(alignment: .firstTextBaseline) {
+                    switch launch.outcome {
+                    case .timeout:
+                        Label {
+                            Text("No window after 60 seconds").fontWeight(.medium)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                    case .window:
+                        Label("Window detected", systemImage: "macwindow")
+                    case .unknown:
+                        Label("Window status unknown", systemImage: "questionmark.circle")
+                    }
+                    Spacer()
+                    Text(launch.date.formatted(date: .abbreviated, time: .standard))
+                        .foregroundStyle(.secondary).monospacedDigit()
+                }.accessibilityElement(children: .combine)
+            }
+        }
+        Text(
+            "A window can be a startup dialog. A timeout alone can’t confirm a crash. These events stay out of exit counts, build comparisons and shared summaries."
+        )
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -12,6 +12,19 @@ To add compatibility, first add a fixture for a new executable, bottle setting o
 
 Both builds support reviewed edits to a limited set of Steam flags. The standard build omits managed launcher switching and private helper execution at compile time. The LOCAL_STAGEIN development flag is for an existing managed installation with local helper pins. Its optional adapter requires the two separately installed launchers, Python and a recognized Steam configuration. Never distribute private profiles, launcher files or hashes. No external helpers are invoked by the fixture tests.
 
+## Verify launch isolation
+
+Test a disposable macOS app and an FPS route with a harmless stand-in for Wine. Start from a shell with a disposable temporary folder. Confirm the child can still write to the macOS user temporary directory after the shell folder disappears. Repeat with the original folder already missing. Check Help → System Check. A failed write must block a new launch. Exercise the inspector with more than 40,000 regions and a late graphics module. A partial scan must remain unavailable.
+
+Open the installed app from a clean shell outside the build workspace. Use the following after verifying the installed bundle and quitting the previous version.
+
+```sh
+(cd / && env -u S -u TMP -u TEMP -u CLANG_MODULE_CACHE_PATH -u SWIFTPM_MODULECACHE_OVERRIDE \
+  TMPDIR="$(getconf DARWIN_USER_TEMP_DIR)" /usr/bin/open -g "/Applications/Game Layers.app")
+```
+
+Before deleting a build folder, verify that no running app, launcher or Wine session still uses it. Leave any active session’s temporary folder in place until that session ends.
+
 ## Verify Compatibility Doctor
 
 Run the Doctor against a disposable Steam library with two profiles and a custom game. Include a profile with no launch options and a repeated app ID in the controller section. Verify that unknown evidence stays unknown and that an inaccessible mapped drive produces a library warning. On an external USB installation, compare the reported link with that device in System Information. Leave the game and its files unchanged.
@@ -41,6 +54,8 @@ Launch only a trusted disposable app for the handoff check. Compare the running 
 ## Verify advanced diagnostics
 
 Use a disposable library and synthetic .ips files with two macOS builds. Test exact paths, same-name games elsewhere, launcher-only crashes, inconsistent thread indexes, duplicated incidents, invalid image indexes and missing build data. Check both the default scan and selected files. Inspect the Markdown for paths, unknown DLL names, tokens, raw symbols, timestamps, offsets, notes and identifiers. Test unavailable folders, file limits and linked inputs. Keep real reports out of commits and screenshots.
+
+Use synthetic Rockstar logs with different titles and executable paths, rotated duplicates and a timeout followed by the Phase Four marker. Only explicit window detection confirms a window. Check that a later window moves the timeout into history, and that no launcher text, tokens or window titles reach the summary.
 
 Compare two Steam builds with manual tests, unknown exits and monitored sessions. Verify that changed manifests prevent stale build assignments and older sessions stay unassigned. Check Wine module boundaries and conflicting ranges. Compare baseline and target in both directions, including different sample sizes and no evidence. A faulting image or increased count alone cannot establish a cause.
 

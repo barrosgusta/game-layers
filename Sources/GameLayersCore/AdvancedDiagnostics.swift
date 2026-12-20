@@ -123,6 +123,7 @@ package struct BuildDifference: Identifiable, Sendable {
 package struct AdvancedDiagnostics: Sendable {
     package let crashes: [CrashGroup]
     package let exits: [ExitGroup]
+    package let launches: [RockstarLaunch]
     package let builds: [BuildSource: [BuildSample]]
     package let notices: [String]
     package let unassigned: Int
@@ -131,7 +132,11 @@ package struct AdvancedDiagnostics: Sendable {
     package var possible: Int { crashes.filter { !$0.exact }.reduce(0) { $0 + $1.count } }
     package var exitCount: Int { exits.reduce(0) { $0 + $1.count } }
 
-    init(game: Game, scan: CrashScan, history: [PlaySession]?, tests: [PlayTest]?) {
+    init(
+        game: Game, scan: CrashScan, history: [PlaySession]?, tests: [PlayTest]?,
+        launches: [RockstarLaunch] = []
+    ) {
+        self.launches = launches
         var messages = [String]()
         if scan.inaccessible {
             messages.append("A diagnostic folder was unavailable. Results may be incomplete.")
@@ -260,6 +265,6 @@ extension LibraryService {
         let sessions = try? sessionFile.read()
         return AdvancedDiagnostics(
             game: game, scan: reports, history: sessions.map { $0.rows[game.historyKey] ?? [] },
-            tests: try? profiles.load(game.id))
+            tests: try? profiles.load(game.id), launches: RockstarHistory.recent(for: game))
     }
 }

@@ -44,10 +44,23 @@ struct DisplayTarget: Equatable {
             guard file.file, !file.linked, file.path == file.canonical.path else { throw offline }
             return Self(file: file, format: format, shared: true)
         }
+        let documents = home.canonical.appending(path: "Documents")
+        var targets = [Self]()
+        for base in try profileFolders(root: root, home: home, inDocuments: format != .elden) {
+            let file = base.appending(path: format.relative)
+            guard file.exists || file.linked else { continue }
+            guard file.file, !file.linked, file.canonical.path == file.path else { throw unsafe }
+            targets.append(Self(file: file, format: format, shared: base.path == documents.path))
+        }
+        guard targets.count == 1, let item = targets.first else { throw ambiguous }
+        return item
+    }
+
+    static func profileFolders(root: URL, home: URL, inDocuments: Bool) throws -> [URL] {
         let users = root.appending(path: "drive_c/users")
         guard users.canonical.path == users.path else { throw unsafe }
         let documents = home.canonical.appending(path: "Documents")
-        var targets = [Self]()
+        var folders = [URL]()
         for candidate in users.children
         where !["public", "default", "default user", "all users"].contains(
             candidate.lastPathComponent.lowercased())
@@ -56,20 +69,16 @@ struct DisplayTarget: Equatable {
             let user = candidate.canonical
             guard user.directory, user.deletingLastPathComponent().path == users.path else { continue }
             let base: URL
-            if format == .elden {
+            if !inDocuments {
                 base = user
             } else {
                 let docs = user.appending(path: "Documents")
                 base = docs.canonical
                 guard base.path == docs.path || base.path == documents.path else { throw unsafe }
             }
-            let file = base.appending(path: format.relative)
-            guard file.exists || file.linked else { continue }
-            guard file.file, !file.linked, file.canonical.path == file.path else { throw unsafe }
-            targets.append(Self(file: file, format: format, shared: base.path == documents.path))
+            folders.append(base)
         }
-        guard targets.count == 1, let item = targets.first else { throw ambiguous }
-        return item
+        return folders
     }
 
     var settingsFile: VerifiedSettingsFile {

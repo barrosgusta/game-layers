@@ -31,6 +31,7 @@ struct CompatibilityDoctor {
     let steam: SteamEvidence?
     let gameLink: StorageLink.Link?
     let backupLink: StorageLink.Link?
+    var launches: [RockstarLaunch] = []
 
     func findings(changes: [ConfigurationRow]) -> [Finding] {
         var items = [Finding]()
@@ -58,6 +59,22 @@ struct CompatibilityDoctor {
                 add(
                     .attention, "Check installation files", check.title + " could not be verified.",
                     "Check the bottle and game files in the inspector, then refresh.")
+            }
+        }
+        if let latest = launches.first, launches.contains(where: { $0.outcome == .timeout }) {
+            if latest.outcome == .timeout {
+                add(
+                    .attention, "Rockstar Launcher timed out",
+                    "The last matching launch went 60 seconds without a game window. This alone can’t confirm a crash.",
+                    "Check the temporary folder in System Check. After saving your work, quit the game, Steam and CrossOver fully before retrying."
+                )
+            } else {
+                add(
+                    .information, "Earlier Rockstar Launcher timeout",
+                    latest.outcome == .window
+                        ? "A later launch detected a window. This could be a startup dialog."
+                        : "The latest launch has no confirmed window result.",
+                    "See Advanced Diagnostics → Recent Exits for the timeline.")
             }
         }
         if let gameLink {
@@ -213,7 +230,7 @@ extension LibraryService {
             ? StorageLink.detect(inventory.settings.backupRoot) : nil
         let doctor = CompatibilityDoctor(
             game: game, checks: checks, live: live, overrides: overrides,
-            steam: steam, gameLink: link, backupLink: backup)
+            steam: steam, gameLink: link, backupLink: backup, launches: RockstarHistory.recent(for: game))
         let verifiable = available && (game.steamID == nil || DiagnosticReport.number(game.build) != nil)
         let configuration =
             verifiable

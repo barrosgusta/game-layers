@@ -28,7 +28,9 @@ You can also [build from source](#build-from-source).
   <img src="docs/screenshots/welcome-light.png" width="510" alt="Welcome to Game Layers with five example entries in two bottles and shortcuts for managing and checking a game.">
 </picture>
 
-Use **Help → System Check** to see the macOS version, architecture, memory, default Metal device and support for Metal 3 or 4. It also checks the Bottles and backup folders. A USB speed describes the detected link. A connected folder can still lack write access. System Check neither creates folders nor runs games.
+Use **Help → System Check** to see the macOS version, architecture, memory, default Metal device and support for Metal 3 or 4. It also checks the Bottles and backup folders. A USB speed describes the detected link. A connected folder can still lack write access.
+
+**Temporary folder** checks whether a new game can write temporary files. System Check creates and removes a small test file in your macOS account’s temporary folder. Game Layers repeats the check before opening a Mac app, a CrossOver shortcut or an FPS Control session. It supplies that folder even when started from a build shell with a different temporary location. If the write fails, the launch stops. Check free space and folder access, then refresh System Check. Already running clients keep their own environment. Save your work and fully quit the game, Steam and CrossOver before starting a fresh session.
 
 ### Check for app updates
 
@@ -274,6 +276,7 @@ Select a game and choose **Library → Advanced Diagnostics** (⇧⌘I). You can
 - A matching process path or one matching Windows executable image in a Wine host can link a report to a game. Name-only matches stay separate. The path can be shared across installations. A Wine process without game evidence is insufficient. Unknown or conflicting frames stay unattributed. Unrecognized module names appear as **Other image**.
 - The scanner checks this user’s DiagnosticReports folder and its Retired subfolder for Apple crash reports in two-part JSON .ips format (type 309). **Add Reports** prioritizes selected local .ips files for this review. **Clear Selection** forgets the selections and leaves the files in place. The scan covers up to 128 files, 8 MiB each and 64 MiB total. It skips linked, malformed and oversized files, counts duplicate incidents once and excludes conflicting copies.
 - **Recent Exits** groups up to five launcher records by exit code and available Wine module evidence. Wine attribution requires a single nearby access violation and a unique module range containing the fault instruction. Windows exits and macOS reports are separate evidence. A nonzero exit alone cannot establish a crash.
+- **Rockstar Launcher** appears in Recent Exits for matching Red Dead Redemption 2, Grand Theft Auto IV and GTA V launch records. It shows up to five attempts from the current log and nine rotations in the bottle’s Documents mapping. The title and Windows executable path must match. The scanner skips ambiguous folders, linked log files and files over 2 MiB. A 60-second timeout means the launcher did not find a window in that interval. A detected window may be a warning dialog. Compatibility Doctor flags the latest matching timeout and distinguishes earlier timeouts after another launch. These events stay out of exit counts, comparisons and exports.
 
 ### Compare builds
 
