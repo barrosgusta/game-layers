@@ -9,15 +9,17 @@ back up shader caches before changing your setup. Use Compatibility Doctor to in
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.14.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.14.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.14.0-beta.2/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.14.0-beta.2)
 
-The **v0.14.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.14.0-beta.2** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
 first launch, see [Apple’s guidance on opening apps](https://support.apple.com/en-us/102445#openanyway).
 You can also [build from source](#build-from-source).
+
+**Upgrading from beta.1?** [FPS Control](#fps-control) now explains what’s blocking a launch and can ask Windows Steam or EA to quit. System Check verifies the temporary folder used for new launches. The inspector handles larger Wine sessions, and [Advanced Diagnostics](#advanced-diagnostics) distinguishes Rockstar Launcher window timeouts from game exits.
 
 ## Getting started
 
