@@ -2,16 +2,16 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
-back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control) or manage [display settings](#display-management).
+back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control), manage [display settings](#display-management) or review [advanced configuration](#advanced-configuration).
 
 [Roadmap](ROADMAP.md) · [Release checks](RELEASING.md)
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.11.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.11.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.12.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.12.0-beta.1)
 
-The **v0.11.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.12.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -67,6 +67,35 @@ Select a game and choose **Manage Game** (⇧⌘M) below its banner, in the Libr
 - **Launch shortcuts** — Choose an existing CrossOver game shortcut (.app) for the selected bottle, often in the CrossOver folder inside your user Applications folder. Save, then click **Launch** or press ⌘Return and confirm the app to open. **Unlink** removes the association. Adding a game or choosing its Windows executable never launches it.
 
 Choose only shortcuts you trust. The app checks the CrossOver Menu Helper layout, bottle name, explicit Steam IDs when recognizable, and the saved metadata and executable fingerprints. A shortcut can delegate to a separate file or launcher. Verify the target yourself, especially with multiple Steam accounts. If the app, bottle or executable path changes, review and link the shortcut again. Opening a shortcut hands it to macOS. Check the inspector or the game itself to verify what started.
+
+## Advanced configuration
+
+Select a game and choose **Library → Advanced Configuration** (⇧⌘A). You can also open it from the Graphics panel or the game’s context menu. Check the target above the editor before changing anything. The entry count includes games Game Layers can see. A bottle may contain other apps too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/advanced-dark.png">
+  <img src="docs/screenshots/advanced-light.png" width="616" alt="Advanced Configuration for the fictional Coastline Rally showing DXVK and MSync in the Racing bottle. Applying changes is locked while Wine is running.">
+</picture>
+
+| Section | Applies to | Controls |
+| --- | --- | --- |
+| Graphics | Every app in the bottle | MSync and the preferred layer. Choose Automatic, D3DMetal, DXMT, DXVK or WineD3D. |
+| Environment | Every app in the bottle | Metal and DXVK HUDs, DXVK logging, D3DMetal MetalFX, DXMT NV extensions and D3DMetal or DXVK FPS limits from 10 to 360. |
+| DLL Overrides | Every executable with the selected filename in the bottle | Wine load order for 12 common libraries. Prefer native or built-in, allow a fallback, disable a library or inherit the global rule. |
+| Steam Options | One Windows Steam profile and app ID | Supported game flags, including window mode, graphics API, intro switches, width, height and refresh rate. |
+
+**Inherit** removes an explicit setting. Clear an FPS field to inherit. **Automatic** lets [CrossOver choose a graphics layer](https://support.codeweavers.com/miscellanous/advanced-settings-in-crossover-mac-26). Check the loaded libraries after relaunch. Installed runtimes and games vary in which settings they honor. Check [FPS Control](#fps-control) before adding a second limit. DLL overrides can prevent a game or mod from starting. Use trusted libraries and change one setting at a time.
+
+For **Steam Options**, choose the local profile yourself. The last four digits help distinguish profiles. Game Layers cannot determine the active account. The game must already have an entry in that profile. **Add Flag** lists supported switches. Numeric examples include `-w 1920 -h 1080 -refresh 60`. Check [launch option support](https://help.steampowered.com/en/faqs/view/7d01-d2dd-d75e-2955) for your game. Conflicting switches, arbitrary commands, custom launchers and unknown arguments block editing. For Heat and Unbound, a recognized relative `-dataPath` prefix stays intact when you add or clear flags.
+
+### Review and restore
+
+1. Quit the game, Windows Steam and EA. For Graphics, Environment or DLL Overrides, also quit CrossOver and all Wine sessions. Click **Refresh**.
+2. Edit one section, choose **Review Changes** and check the target and each old and new value. **Back** returns to the draft. Switching sections or profiles discards unsaved edits.
+3. Choose **Apply Changes**. Game Layers checks the installation, files, backup and running processes again, backs up the changed values locally and verifies the saved result. Relaunch the game yourself to check the effect.
+4. To undo the last edit, return to the same section and target. Choose **Restore Previous**, review the differences and confirm **Restore Values**. Each apply or restore replaces the previous backup for that target and section. Unrelated later edits remain in place. If a saved value has changed externally, restore is unavailable.
+
+The editor leaves unrecognized values alone. Duplicate or ambiguous settings, linked files and unreadable backups can prevent changes. Use the original configuration tools for unsupported settings. Keep a separate backup before experimenting with a working bottle.
 
 ## Display management
 
@@ -197,7 +226,7 @@ After testing a working setup, open **Known Good → Mark as Known Good**. Confi
   <img src="docs/screenshots/known-good-light.png" width="630" alt="Saved and current values for CrossOver, MSync and resolution in a fictional game.">
 </picture>
 
-The comparison covers available Steam and macOS builds, installed CrossOver, Wine and graphics components, bottle settings, display, USB link and shader cache compatibility information. Short digests indicate changes to the installation location, selected proxy and configuration files, DLL overrides and Steam launch options. Unknown values can mean evidence was unavailable. A difference alone cannot explain a regression.
+The comparison covers available Steam and macOS builds, installed CrossOver, Wine and graphics components, bottle settings, display, USB link and shader cache compatibility information. Short digests indicate changes to the installation location, selected proxy and configuration files, DLL overrides, supported graphics environment variables and Steam launch options. Unknown values can mean evidence was unavailable. A difference alone cannot explain a regression.
 
 **Replace** requires a new confirmation and replaces the notes too. The trash button asks before removing the reference. The app checks the installation and saved record again before writing. If either changed, refresh and review the new values. Reconnect offline games before saving. Snapshots compare settings only. They cannot restore files or verify stability.
 
@@ -267,11 +296,13 @@ swift test
 open "dist/Game Layers.app"
 ```
 
-The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Steam configuration is read-only.
+The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Only Advanced Configuration can write supported Steam flags in the public build.
 
 ## Privacy and distribution
 
 The **Game Management** folder beside Library.json holds per-entry favorites, FPS targets and launch fingerprints, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite, FPS preference and shortcut link. The original files stay in place.
+
+The **Configuration Backups** folder beside Library.json stores the previous and replacement values of changed settings, including supported Steam flags, and a hash identifying the target. These records exclude full configuration files, account names, raw paths, mod prefixes and custom commands. They stay out of diagnostic exports.
 
 The **Display Backups** folder beside Library.json holds the previous and replacement display values and a hash identifying the target file. It excludes raw paths, unrelated options, registry contents and user names. Display backups stay out of diagnostic exports.
 

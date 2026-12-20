@@ -10,7 +10,7 @@ For live detection, test a disposable executable in a separate bottle. Confirm t
 
 To add compatibility, first add a fixture for a new executable, bottle setting or local override. Prefer generic rules. Add a Steam ID hint only when a title needs an explicit rendering executable. Cache writes require a defined file format, guarded destination and round-trip tests. Leave ambiguous formats read-only.
 
-The standard build omits launcher mutation and private helper execution at compile time. The LOCAL_STAGEIN development flag is for an existing managed installation with local helper pins. Its optional adapter requires the two separately installed launchers, Python and a recognized Steam configuration. Never distribute private profiles, launcher files or hashes. No external helpers are invoked by the fixture tests.
+Both builds support reviewed edits to a limited set of Steam flags. The standard build omits managed launcher switching and private helper execution at compile time. The LOCAL_STAGEIN development flag is for an existing managed installation with local helper pins. Its optional adapter requires the two separately installed launchers, Python and a recognized Steam configuration. Never distribute private profiles, launcher files or hashes. No external helpers are invoked by the fixture tests.
 
 ## Verify Compatibility Doctor
 
@@ -31,6 +31,14 @@ Compare two fixture apps with the same CrossOver build and different framework b
 Use a disposable library with a repeated Steam ID across two bottles, a custom game and an offline entry. Check favorites after reopening, multi-word search, combined filters and the empty state. Toggle Favorites on and off in a narrow window and check the sidebar and inspector for overlapping controls. Preview, cancel, replace and reset a sample banner. Verify the source image remains untouched and the saved copy omits source metadata.
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
+
+## Verify advanced configuration
+
+Use a disposable bottle and synthetic Steam profiles. Open Advanced Configuration (⇧⌘A) from the Library menu. Check the affected entry count, shared bottle, selected executable and account separately. Confirm that the editor starts with no selected Steam account. Exercise review, back, apply, rescan and restore on each section. Check light and dark appearances. Keep personal data out of screenshots.
+
+- In a disposable CrossOver bottle, change the graphics preference, MSync and environment. Read the resulting values from a Windows process. Query the Wine AppDefaults key for a synthetic executable and check a second executable and global rules separately. Stop the test bottle before restoring. A saved preference alone cannot prove a renderer was loaded.
+- Test two users, a second app and a repeated controller ID. Use an empty value, an absent key, supported flags, a known relative mod prefix and a custom wrapper. Verify that protected values never enter the editor or backup. Check that managed launchers stay protected in the local build.
+- Check links, duplicate keys, damaged backups, a running client, a file that changes during review and a conflicting external edit after apply. Verify that restore preserves unrelated edits. Keep original configurations, profile identifiers and local paths out of reports and release assets.
 
 ## Verify display management
 
