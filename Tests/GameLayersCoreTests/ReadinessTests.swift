@@ -84,6 +84,7 @@ private func feed(_ entries: [String]) throws -> AppReleases {
     let result = try await LibraryService(settingsFile: file).systemCheck()
     #expect(result.system.hasPrefix("macOS "))
     #expect(result.memoryGB > 0)
+    #expect(result.temporaryWritable)
     #expect(result.backups == "Not created yet")
     #expect(!f.settings.backupRoot.exists)
     #expect(try Data(contentsOf: file) == original)
@@ -102,7 +103,8 @@ private func feed(_ entries: [String]) throws -> AppReleases {
         let check = SystemCheck(
             version: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0),
             appleSilicon: true, memory: UInt64(ram) << 30, gpu: name,
-            metal4: modern, metal3: earlier, library: "Connected", backups: "Drive offline")
+            metal4: modern, metal3: earlier, library: "Connected", backups: "Drive offline",
+            temporaryWritable: false)
         #expect(check.memoryGB == ram && check.gpu == name && check.metalFamily == family)
         #expect(check.system == "macOS 27.0.0")
     }

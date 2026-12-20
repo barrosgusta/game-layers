@@ -47,10 +47,11 @@ extension LibraryModel {
         Task {
             defer { busy = false }
             do {
-                let url = try await service.launchTarget(for: game)
+                let launch = try await service.prepareLaunch(for: game)
                 let config = NSWorkspace.OpenConfiguration()
                 config.createsNewApplicationInstance = game.application == nil
-                _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+                config.environment = launch.environment
+                _ = try await NSWorkspace.shared.openApplication(at: launch.url, configuration: config)
             } catch {
                 message = Message(title: "Couldn’t Launch Game", detail: Self.managementError(error))
             }

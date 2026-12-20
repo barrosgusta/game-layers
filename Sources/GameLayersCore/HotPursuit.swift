@@ -92,6 +92,7 @@ enum HotPursuit {
                 guard script.file, script.canonical.path == script.path, try script.digest() == pins[index]
                 else { throw Problem("Launcher changed. Verify both managed helpers before switching.") }
                 let p = Process()
+                p.environment = try LaunchEnvironment().process()
                 let pipe = Pipe()
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 p.arguments =

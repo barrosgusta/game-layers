@@ -274,7 +274,12 @@ extension LibraryService {
         return result
     }
 
-    package func launchTarget(for game: Game) throws -> URL {
+    package func prepareLaunch(for game: Game) throws -> (url: URL, environment: [String: String]) {
+        let target = try launchTarget(for: game)
+        return (target, try LaunchEnvironment().overrides)
+    }
+
+    func launchTarget(for game: Game) throws -> URL {
         let inventory = try scan()
         let current = try fresh(game, in: inventory)
         if let app = current.application {

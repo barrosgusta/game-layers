@@ -186,7 +186,9 @@ extension Fixture {
     #expect(!f.storeForGames.file(game.id).exists)
     _ = try await service.manage(game, favorite: true, shortcut: target, banner: .keep)
     let saved = try #require(try await service.scan().games.first)
-    #expect(try await service.launchTarget(for: saved).path == f.app.path)
+    let launch = try await service.prepareLaunch(for: saved)
+    #expect(launch.url.path == f.app.path)
+    #expect(launch.environment == (try LaunchEnvironment()).overrides)
     let text = f.storeForGames.file(game.id).text()
     #expect(!text.contains("rungameid"))
     let report = DiagnosticReport.markdown(

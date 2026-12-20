@@ -341,6 +341,7 @@ extension LibraryService {
         let command = try fpsCommand(for: game, reviewed: reviewed)
         let task = Process()
         task.executableURL = command.wine
+        task.environment = try LaunchEnvironment().process()
         task.arguments = command.arguments
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = FileHandle.nullDevice

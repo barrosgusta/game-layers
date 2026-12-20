@@ -10,10 +10,11 @@ package struct SystemCheck: Sendable, Equatable {
     package let metalFamily: String?
     package let library: String
     package let backups: String
+    package let temporaryWritable: Bool
 
     init(
         version: OperatingSystemVersion, appleSilicon: Bool, memory: UInt64, gpu: String?,
-        metal4: Bool, metal3: Bool, library: String, backups: String
+        metal4: Bool, metal3: Bool, library: String, backups: String, temporaryWritable: Bool
     ) {
         system = "macOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         self.appleSilicon = appleSilicon
@@ -22,6 +23,7 @@ package struct SystemCheck: Sendable, Equatable {
         metalFamily = gpu == nil ? nil : metal4 ? "Metal 4" : metal3 ? "Metal 3" : nil
         self.library = library
         self.backups = backups
+        self.temporaryWritable = temporaryWritable
     }
 
     static func folder(_ url: URL, optional: Bool) -> String {
@@ -46,7 +48,8 @@ package struct SystemCheck: Sendable, Equatable {
             memory: info.physicalMemory, gpu: device?.name, metal4: device?.supportsFamily(.metal4) == true,
             metal3: device?.supportsFamily(.metal3) == true,
             library: folder(settings.bottleRoot, optional: false),
-            backups: folder(settings.backupRoot, optional: true))
+            backups: folder(settings.backupRoot, optional: true),
+            temporaryWritable: (try? LaunchEnvironment()) != nil)
     }
 }
 

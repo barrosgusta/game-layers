@@ -136,6 +136,9 @@ struct SystemCheckView: View {
                         Divider()
                         row("Bottles folder", check.library)
                         row("Backup folder", check.backups)
+                        row(
+                            "Temporary folder",
+                            check.temporaryWritable ? "Writable" : "Unavailable · launch blocked")
                     }.padding(18).background(
                         .quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
                 } else if failed {
@@ -147,7 +150,9 @@ struct SystemCheckView: View {
                 }
             }.frame(maxWidth: .infinity, minHeight: 245)
             Text(
-                "USB speeds describe the connection. This check leaves files untouched and can’t predict how a game will run."
+                check?.temporaryWritable == false
+                    ? "Check free space and access to your macOS temporary folder, then refresh. Game Layers pauses new launches until it can write a test file."
+                    : "Game Layers creates and removes a test file before each launch. USB speeds describe the connection only."
             )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {

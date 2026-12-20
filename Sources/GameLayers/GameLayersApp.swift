@@ -8,7 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-@main struct GameLayersApp: App {
+@main @MainActor enum GameLayersMain {
+    static func main() {
+        LaunchEnvironment.prepareApplication()
+        GameLayersApp.main()
+    }
+}
+
+struct GameLayersApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var library = LibraryModel()
     var body: some Scene {
