@@ -32,6 +32,12 @@ Use a disposable library with a repeated Steam ID across two bottles, a custom g
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
 
+## Verify advanced diagnostics
+
+Use a disposable library and synthetic .ips files with two macOS builds. Test exact paths, same-name games elsewhere, launcher-only crashes, inconsistent thread indexes, duplicated incidents, invalid image indexes and missing build data. Check both the default scan and selected files. Inspect the Markdown for paths, unknown DLL names, tokens, raw symbols, timestamps, offsets, notes and identifiers. Test unavailable folders, file limits and linked inputs. Keep real reports out of commits and screenshots.
+
+Compare two Steam builds with manual tests, unknown exits and monitored sessions. Verify that changed manifests prevent stale build assignments and older sessions stay unassigned. Check Wine module boundaries and conflicting ranges. Compare baseline and target in both directions, including different sample sizes and no evidence. A faulting image or increased count alone cannot establish a cause.
+
 ## Verify advanced configuration
 
 Use a disposable bottle and synthetic Steam profiles. Open Advanced Configuration (⇧⌘A) from the Library menu. Check the affected entry count, shared bottle, selected executable and account separately. Confirm that the editor starts with no selected Steam account. Exercise review, back, apply, rescan and restore on each section. Check light and dark appearances. Keep personal data out of screenshots.
@@ -39,6 +45,8 @@ Use a disposable bottle and synthetic Steam profiles. Open Advanced Configuratio
 - In a disposable CrossOver bottle, change the graphics preference, MSync and environment. Read the resulting values from a Windows process. Query the Wine AppDefaults key for a synthetic executable and check a second executable and global rules separately. Stop the test bottle before restoring. A saved preference alone cannot prove a renderer was loaded.
 - Test two users, a second app and a repeated controller ID. Use an empty value, an absent key, supported flags, a known relative mod prefix and a custom wrapper. Verify that protected values never enter the editor or backup. Check that managed launchers stay protected in the local build.
 - Check links, duplicate keys, damaged backups, a running client, a file that changes during review and a conflicting external edit after apply. Verify that restore preserves unrelated edits. Keep original configurations, profile identifiers and local paths out of reports and release assets.
+
+With a long list of warnings, check that the waiting reason, Check Again and the confirmation for Quit CrossOver stay visible. Test the transition from CrossOver to a lingering Wine server and finally to idle. Verify that an unchanged draft survives, changed settings require a fresh review and nothing applies automatically. Use a disposable session for any quit test.
 
 ## Verify display management
 

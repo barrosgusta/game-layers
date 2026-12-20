@@ -14,6 +14,7 @@ Game Layers helps people run and troubleshoot games on Apple silicon. The beta m
 | 0.10.0 | [FPS Control](README.md#fps-control) | Per-game targets, conflict detection, launch-time graphics layer settings and optional low latency on supported builds |
 | 0.11.0 | [Display management](README.md#display-management) | Resolution, fullscreen, windowed and borderless modes, VSync where supported, bottle-wide HiDPI and restore |
 | 0.12.0 | [Advanced configuration](README.md#advanced-configuration) | Graphics layers, MSync, selected environment variables, per-executable DLL overrides and Steam flags with previews and local restore |
+| 0.13.0 | [Advanced diagnostics](README.md#advanced-diagnostics) | Group macOS crash reports, inspect faulting images and Wine modules, and compare evidence across system, game and runtime builds |
 
 ## Display validation
 
@@ -39,7 +40,6 @@ These are test priorities. Inclusion does not establish compatibility. Further F
 
 | Target | Focus | Planned work |
 | --- | --- | --- |
-| 0.13.0 | Advanced diagnostics | Group macOS crash reports, identify faulting modules and compare regressions across builds |
 | 0.14.0 | Expanded library | Native macOS games, MacNativeGames and additional Wine environments |
 | 0.15.0 | Distribution polish | Brazilian Portuguese localization, automated UI tests, opt-in automatic updates that preserve local variants and automated release packaging |
 | 1.0.0 | Stable release | Developer ID signing, notarization and validation across more Apple silicon generations, games and runtimes |

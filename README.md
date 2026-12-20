@@ -2,16 +2,16 @@
 
 Game Layers is a native macOS app for inspecting Windows games in CrossOver.
 Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
-back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control), manage [display settings](#display-management) or review [advanced configuration](#advanced-configuration).
+back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. [Advanced Diagnostics](#advanced-diagnostics) groups crashes and compares builds. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control), manage [display settings](#display-management) or review [advanced configuration](#advanced-configuration).
 
 [Roadmap](ROADMAP.md) · [Release checks](RELEASING.md)
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.12.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.12.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.13.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.13.0-beta.1)
 
-The **v0.12.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.13.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -94,6 +94,12 @@ For **Steam Options**, choose the local profile yourself. The last four digits h
 2. Edit one section, choose **Review Changes** and check the target and each old and new value. **Back** returns to the draft. Switching sections or profiles discards unsaved edits.
 3. Choose **Apply Changes**. Game Layers checks the installation, files, backup and running processes again, backs up the changed values locally and verifies the saved result. Relaunch the game yourself to check the effect.
 4. To undo the last edit, return to the same section and target. Choose **Restore Previous**, review the differences and confirm **Restore Values**. Each apply or restore replaces the previous backup for that target and section. Unrelated later edits remain in place. If a saved value has changed externally, restore is unavailable.
+
+**If Apply is disabled**, check the status above the buttons. It lists the game, clients, CrossOver or Wine processes still running. Closing CrossOver from the Dock can leave Windows apps running. Save your work and close games in all bottles. **Quit CrossOver** is available when a single running CrossOver app is identified for a bottle or DLL edit. Confirm to request a normal quit. Game Layers never force-quits processes.
+
+The editor checks again every two seconds while waiting or reviewing and when you return to the app. Use **Check Again** in the review to recheck immediately. If only the running apps changed, your preview stays in place. If an app rewrote its settings as it closed, review the latest values. You still choose when to apply.
+
+<img src="docs/screenshots/configuration-waiting-dark.png" width="616" alt="Review Changes showing a Metal HUD edit and a pinned warning with Quit CrossOver and Check Again.">
 
 The editor leaves unrecognized values alone. Duplicate or ambiguous settings, linked files and unreadable backups can prevent changes. Use the original configuration tools for unsupported settings. Keep a separate backup before experimenting with a working bottle.
 
@@ -232,6 +238,36 @@ The comparison covers available Steam and macOS builds, installed CrossOver, Win
 
 Game Layers saves these records in the **Known Good** folder beside Library.json, separately from shader backups and sessions. The app excludes raw launch options, profile names and installation paths from the captured settings. Notes are local plain text. Keep private information out of them. Diagnostic export omits snapshots, notes and digests.
 
+## Advanced diagnostics
+
+Select a game and choose **Library → Advanced Diagnostics** (⇧⌘I). You can also open the sheet from Installation or the game’s context menu. **Refresh** rereads the evidence. This review runs locally on demand.
+
+### Crash reports and recent exits
+
+- **Crash Reports** groups [macOS crash reports](https://developer.apple.com/documentation/xcode/interpreting-the-json-format-of-a-crash-report) by match confidence, exception, first faulting frame image and available image offset. Expand a group for occurrence times. A faulting frame identifies where execution stopped. Investigate the call stack and recent changes before blaming that module.
+- A matching process path or one matching Windows executable image in a Wine host can link a report to a game. Name-only matches stay separate. The path can be shared across installations. A Wine process without game evidence is insufficient. Unknown or conflicting frames stay unattributed. Unrecognized module names appear as **Other image**.
+- The scanner checks this user’s DiagnosticReports folder and its Retired subfolder for Apple crash reports in two-part JSON .ips format (type 309). **Add Reports** prioritizes selected local .ips files for this review. **Clear Selection** forgets the selections and leaves the files in place. The scan covers up to 128 files, 8 MiB each and 64 MiB total. It skips linked, malformed and oversized files, counts duplicate incidents once and excludes conflicting copies.
+- **Recent Exits** groups up to five launcher records by exit code and available Wine module evidence. Wine attribution requires a single nearby access violation and a unique module range containing the fault instruction. Windows exits and macOS reports are separate evidence. A nonzero exit alone cannot establish a crash.
+
+### Compare builds
+
+Choose a source, a baseline and a target. The newest observations appear first. The arrow button swaps the two builds.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/comparison-dark.png">
+  <img src="docs/screenshots/comparison-light.png" width="700" alt="Two fictional macOS builds compared by crash counts for dxgi.dll and D3DMetal.">
+</picture>
+
+| Source | Evidence used |
+| --- | --- |
+| macOS | Path-matched reports with a recorded system build. Compares exception and image label across builds because offsets may move. |
+| Steam | Monitored sessions with a verified game build at first observation and manual play tests recorded for this installation. |
+| Wine and D3DMetal | Completed sessions with the corresponding observed runtime version. |
+
+The comparison shows available sample sizes, unknown exits and changes in recorded counts. A signal seen only in the target merits a retest. Different play time, test coverage, report retention and simultaneous changes can all affect counts. Earlier sessions without build data stay unassigned. To gather more evidence, use [session monitoring](#session-history) or record [play tests](#compatibility-profiles).
+
+**Preview Summary** shows the Markdown before copying or saving. It includes aggregated path matches, known module labels, exit codes and build counts. It omits possible matches, timestamps, offsets, symbols, identifiers, raw filenames and paths, notes and manual test results. The report scan creates no local crash database and uploads nothing.
+
 ## Runtime and diagnostics
 
 - **Configured** shows the result of inspecting local settings. **Loaded** checks the selected game while Game Layers is active. Start the game normally and return to Game Layers. The panel refreshes every six seconds. It checks the mapped executable path before displaying a process ID and graphics libraries. If multiple processes match, the app reports ambiguity. A loaded module alone cannot prove which library rendered a frame.
@@ -242,7 +278,7 @@ Game Layers saves these records in the **Known Good** folder beside Library.json
 
 Turn on **Monitor in Background** in the Library menu, the sidebar footer or Settings. This setting applies to the entire library. It starts off disabled. You can close the library window and use the menu bar to see running games, reopen the library or stop monitoring. Quit Game Layers to stop the process. The switch remembers your preference the next time you open the app.
 
-Game Layers samples the library about every six seconds. It saves up to 20 completed observations per game in a local Sessions.json file beside Library.json. Each observation contains an approximate time span, the graphics libraries seen and available runtime versions. A nearby, unambiguous log entry can supply the exit code. **Exit unknown** means there was no reliable match. Very short runs can fall between samples. Stopping monitoring or quitting during a game discards the unfinished observation.
+Game Layers samples the library about every six seconds. It saves up to 20 completed observations per game in a local Sessions.json file beside Library.json. Each observation contains an approximate time span, the graphics libraries seen, available runtime versions and the numeric Steam build when the manifest agrees with the selected installation at first observation. A nearby, unambiguous log entry can supply the exit code. **Exit unknown** means there was no reliable match. Very short runs can fall between samples. Stopping monitoring or quitting during a game discards the unfinished observation.
 
 Use **Settings → Clear Session History** to remove these observations. The separate **Recent Exits** panel reads existing launcher logs, which stay in place.
 
