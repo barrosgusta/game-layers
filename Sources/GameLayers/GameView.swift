@@ -92,6 +92,9 @@ struct GameView: View {
             }.textSelection(.enabled)
             Divider()
             ProfileLink(game: game, model: model)
+            Button("Advanced Diagnostics…", systemImage: "waveform.path.ecg.rectangle") {
+                model.sheet = .diagnostics(game)
+            }.disabled(model.busy).help("Group crash reports and compare builds (⇧⌘I)")
             if game.executable == nil {
                 Button("Choose Executable…") { model.sheet = .edit(game) }.disabled(model.busy)
             }

@@ -103,6 +103,7 @@ struct Discovery {
                         var game = make(
                             id, title.trimmingCharacters(in: .whitespaces), bottle, path, exe, steam, appID,
                             field("buildid") ?? "")
+                        game.steamInstall = path
                         if let exe {
                             game.sessions = history.sessions(
                                 appID, exe: exe.lastPathComponent, folder: game.folder)

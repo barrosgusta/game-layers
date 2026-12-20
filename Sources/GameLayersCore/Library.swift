@@ -180,6 +180,7 @@ package struct Game: Identifiable, Sendable {
     package let renderer: Renderer
     package let evidence: String
     package let display: String
+    var steamInstall: URL?
     package var management = GameManagement()
     package var cache: URL?
     package var restriction: String?

@@ -7,6 +7,7 @@ package struct Session: Sendable {
     package var sources: [String] = ["Steam"]
     package var seconds: Int?
     package var instruction: UInt64?
+    var faultImage: FaultImage?
     package var clean: Bool { code == "0x00000000" }
 
     package static func pattern(in rows: [Session]) -> String? {
@@ -154,17 +155,32 @@ struct History {
                 }.map { $0.appending(path: "events.log") }
             }
         }
-        Self.attachFaults(files, to: &events)
+        Self.attachFaults(files, to: &events, exe: exe)
         return events.map(\.row)
     }
 
-    static func attachFaults(_ files: [URL], to events: inout [Event]) {
+    // Wine module ranges are half-open. Reject overlapping or mismatched
+    // evidence and retain only a known module label and a relative offset.
+    static func wineImage(_ text: String, pc: UInt64, exe: String) -> FaultImage? {
+        let pattern =
+            #"(?im)^[ \t]*(?:PE(?:-Wine)?|ELF(?:-Wine)?|Mach-O)[ \t]+(?:0x)?([0-9a-f]{1,16})[ \t]*-[ \t]*(?:0x)?([0-9a-f]{1,16})[ \t]+\S+[ \t]+([^\s]+)[ \t]*\r?$"#
+        let images = text.groups(pattern).compactMap { row -> FaultImage? in
+            guard let start = UInt64(row[0], radix: 16), let end = UInt64(row[1], radix: 16), start <= pc,
+                pc < end
+            else { return nil }
+            return .identify(row[2], exe: exe, offset: pc - start)
+        }
+        return images.count == 1 ? images.first : nil
+    }
+
+    static func attachFaults(_ files: [URL], to events: inout [Event], exe: String = "") {
         struct Fault: Hashable {
             let operation: String
             let address: UInt64
             let instruction: UInt64
         }
         var evidence = [Int: Set<Fault>]()
+        var images = [Int: Set<FaultImage>]()
         let pattern =
             #"(?i)Unhandled (?:exception:\s*)?page fault on (read|write|execute) access to (?:0x)?([0-9a-f]+)(?: at address | in (?:wow64 )?(?:32|64)-bit code \()(?:0x)?([0-9a-f]+)\b"#
         for file in files where file.file && !file.linked {
@@ -174,8 +190,13 @@ struct History {
             else { continue }
             let near = events.indices.filter { abs(events[$0].date.timeIntervalSince(when)) < 12 }
             guard near.count == 1, let i = near.first, events[i].row.code == "0xC0000005" else { continue }
-            for m in file.text().groups(pattern) {
+            let text = file.text()
+            let faults = text.groups(pattern)
+            for m in faults {
                 guard let addr = UInt64(m[1], radix: 16), let pc = UInt64(m[2], radix: 16) else { continue }
+                if faults.count == 1, let image = wineImage(text, pc: pc, exe: exe) {
+                    images[i, default: []].insert(image)
+                }
                 evidence[i, default: []].insert(
                     Fault(operation: m[0].capitalized, address: addr, instruction: pc))
             }
@@ -185,6 +206,7 @@ struct History {
             events[index].row.detail =
                 match.operation + String(format: " 0x%llX at 0x%llX", match.address, match.instruction)
             events[index].row.instruction = match.instruction
+            if let found = images[index], found.count == 1 { events[index].row.faultImage = found.first }
             events[index].row.sources.append("Wine")
         }
     }

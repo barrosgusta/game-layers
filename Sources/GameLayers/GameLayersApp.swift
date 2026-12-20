@@ -71,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         library.game == nil || library.busy)
                     Button("Run Checks") { if let game = library.game { library.check(game) } }
                         .disabled(library.game == nil || library.busy)
+                    Button("Advanced Diagnostics…") {
+                        if let game = library.game { library.sheet = .diagnostics(game) }
+                    }.keyboardShortcut("i", modifiers: [.shift,.command])
+                        .disabled(library.game == nil || library.busy || library.sheet != nil)
                     Button("Export Diagnostics…") { library.previewReport() }
                         .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(library.game == nil)
                     Divider()
@@ -102,6 +106,7 @@ enum Sheet: Identifiable {
     case checks(String, [Check])
     case edit(Game)
     case manage(Game)
+    case diagnostics(Game)
     case advanced(Game)
     case display(Game)
     case fps(Game)
@@ -116,6 +121,7 @@ enum Sheet: Identifiable {
         case .add: "add"
         case .checks: "checks"
         case .manage: "manage"
+        case .diagnostics: "diagnostics"
         case .advanced: "advanced"
         case .display: "display"
         case .fps: "fps"
@@ -392,6 +398,7 @@ struct LibraryView: View {
             case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
+            case .diagnostics(let game): AdvancedDiagnosticsView(game: game, service: library.service)
             case .advanced(let game): AdvancedConfigurationView(model: library, game: game)
             case .display(let game): DisplaySettingsView(game: game, model: library)
             case .fps(let game): FPSControlView(game: game, model: library)

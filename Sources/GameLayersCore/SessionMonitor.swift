@@ -2,6 +2,25 @@ import CryptoKit
 import Foundation
 
 extension Game {
+    // Verify the manifest once, at the first matched sample. The library may have
+    // been open through an update. Never fill earlier sessions from today's build.
+    func observedBuild() -> String? {
+        guard let app = DiagnosticReport.number(steamID), let number = DiagnosticReport.number(build),
+            number != "0"
+        else { return nil }
+        guard let steamInstall, let executable, executable.path.hasPrefix(steamInstall.canonical.path + "/")
+        else { return nil }
+        let manifest = steamInstall.deletingLastPathComponent().deletingLastPathComponent().appending(
+            path: "appmanifest_" + app + ".acf")
+        guard let data = try? VerifiedSettingsFile(file: manifest, limit: 4 << 20).read(),
+            let text = String(data: data, encoding: .utf8),
+            text.groups(#"(?im)^[ \t]*"appid"[ \t]+"([^"]+)""#) == [[app]],
+            text.groups(#"(?im)^[ \t]*"installdir"[ \t]+"([^"]+)""#) == [[steamInstall.lastPathComponent]],
+            text.groups(#"(?im)^[ \t]*"buildid"[ \t]+"([^"]+)""#) == [[number]]
+        else { return nil }
+        return number
+    }
+
     var historyKey: String {
         let key = id + "\u{0}" + (executable?.path ?? "")
         return SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -16,6 +35,7 @@ package struct PlaySession: Codable, Identifiable, Equatable, Sendable {
     package var wine: String?
     package var metal: String?
     package var code: String?
+    package var steamBuild: String?
     package var duration: Int { Int(min(31_536_000, max(0, end.timeIntervalSince(start)))) }
 
     mutating func observe(_ report: LiveReport, at date: Date) {
@@ -91,7 +111,10 @@ struct SessionFile {
 struct Tracker {
     private(set) var active = [String: (pid: Int32, row: PlaySession)]()
 
-    mutating func step(key: String, report: LiveReport, date: Date, into book: inout SessionBook) {
+    mutating func step(
+        key: String, report: LiveReport, date: Date, build: @autoclosure () -> String?,
+        into book: inout SessionBook
+    ) {
         switch report.state {
         case .ambiguous, .unavailable:
             // Losing visibility is not evidence of a process exit.
@@ -101,7 +124,7 @@ struct Tracker {
                 book.record(old.row, for: key)
                 active[key] = nil
             }
-            var row = active[key]?.row ?? PlaySession(id: UUID(), start: date, end: date)
+            var row = active[key]?.row ?? PlaySession(id: UUID(), start: date, end: date, steamBuild: build())
             row.observe(report, at: date)
             active[key] = (pid, row)
         case .idle:
@@ -205,7 +228,9 @@ package actor SessionMonitor {
         next.keep(Set(games.map(\.historyKey)))
         for game in games {
             if let report = samples[game.id] {
-                next.step(key: game.historyKey, report: report, date: date, into: &updated)
+                next.step(
+                    key: game.historyKey, report: report, date: date, build: game.observedBuild(),
+                    into: &updated)
             }
         }
         try file.save(updated, replacing: old)

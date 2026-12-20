@@ -76,6 +76,9 @@ struct GameActions: View {
                 !model.canOpen(game))
         }
         Divider()
+        Button("Advanced Diagnostics…", systemImage: "waveform.path.ecg.rectangle") {
+            model.sheet = .diagnostics(game)
+        }.disabled(model.busy)
         Button("Compatibility Profile…", systemImage: "checklist") { model.sheet = .doctor(game, .profile) }
             .disabled(model.busy)
         Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
