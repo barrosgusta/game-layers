@@ -221,6 +221,10 @@ extension LibraryService {
         return result
     }
 
+    package func advancedBlock(_ game: Game, scope: AdvancedScope) throws -> String? {
+        try liveBlock(game, scope: scope == .launch ? .game : .bottle)
+    }
+
     package func advancedReview(_ selected: Game, scope: AdvancedScope, profileID: String? = nil) throws
         -> AdvancedReview
     {

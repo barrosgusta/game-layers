@@ -168,16 +168,28 @@ extension LibraryService {
     }
 
     static func displayBlock(_ game: Game, scope: DisplayScope, processes: Set<String>) -> String? {
-        if game.running || processes.contains(game.exe.lowercased()) || Processes.busy(processes) {
-            return "Quit the game, Windows Steam and EA, then refresh before applying."
+        // A review can outlive the game and CrossOver. Use the fresh process
+        // snapshot instead of carrying forward the library's running flag.
+        var waiting = [String]()
+        let gameName = game.exe.lowercased()
+        if processes.contains(gameName) { waiting.append("the game") }
+        if processes.contains("steam.exe") { waiting.append("Windows Steam") }
+        if Processes.busy(processes.subtracting(["steam.exe"])) { waiting.append("EA") }
+        if scope == .bottle {
+            if processes.contains("crossover") { waiting.append("CrossOver") }
+            let clients: Set<String> = [
+                gameName, "steam.exe", "eadesktop.exe", "easteamlauncher.exe", "ealauncher.exe",
+            ]
+            let otherWindows = processes.subtracting(clients).filter { $0.hasSuffix(".exe") }
+            if !otherWindows.isEmpty { waiting.append("other Windows apps") }
+            let server = processes.contains { $0.hasPrefix("wineserver") }
+            let wine = processes.contains { $0.hasPrefix("wine64") || $0 == "wine" || $0 == "wine-preloader" }
+            if server { waiting.append("the Wine server") }
+            if wine { waiting.append("Wine sessions") }
         }
-        if scope == .bottle
-            && processes.contains(where: {
-                $0.hasPrefix("wineserver") || $0.hasPrefix("wine64") || $0 == "wine" || $0 == "wine-preloader"
-                    || $0 == "crossover" || $0.hasSuffix(".exe")
-            })
-        {
-            return "Quit CrossOver and all Wine sessions, then refresh before applying."
+        if !waiting.isEmpty {
+            let list = ListFormatter.localizedString(byJoining: waiting)
+            return "Waiting for \(list) to quit."
         }
         return nil
     }

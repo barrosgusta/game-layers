@@ -137,6 +137,13 @@ package struct AdvancedReview: Equatable, Sendable {
     var selection = ""
     var digest = Data()
     var backupDigest = Data()
+    // A process change alone must not invalidate a draft or a restore preview.
+    package func sameReview(as other: Self) -> Bool {
+        var copy = self
+        copy.blocked = other.blocked
+        return copy == other
+    }
+
     package func changes(to values: [String: String]) -> [AdvancedChange] {
         fields.compactMap { field in
             guard current[field.id] != values[field.id] else { return nil }

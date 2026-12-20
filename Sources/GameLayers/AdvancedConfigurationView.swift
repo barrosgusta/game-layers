@@ -1,3 +1,4 @@
+import AppKit
 import GameLayersCore
 import SwiftUI
 
@@ -21,6 +22,11 @@ struct AdvancedConfigurationView: View {
     @State private var restoring = false
     @State private var issue: String?
     @State private var saved = false
+    @State private var crossOver: NSRunningApplication?
+    @State private var confirmingQuit = false
+    @State private var checking = false
+    @State private var quitIssue: String?
+    @Environment(\.scenePhase) private var phase
 
     private var values: [String: String] { restoring ? review?.previous ?? [:] : draft }
     private var changes: [AdvancedChange] { review?.changes(to: values) ?? [] }
@@ -30,9 +36,13 @@ struct AdvancedConfigurationView: View {
         else { return false }
         return !model.busy && !working
     }
-    private var blocked: String? {
-        if model.activity.running[game.id] != nil { return "Quit the game and refresh before applying." }
-        return review?.blocked
+    private var blocked: String? { review?.blocked }
+    private var runningCrossOver: NSRunningApplication? {
+        let matches = NSRunningApplication.runningApplications(
+            withBundleIdentifier: "com.codeweavers.CrossOver"
+        )
+        .filter { !$0.isTerminated && $0.executableURL?.lastPathComponent == "CrossOver" }
+        return matches.count == 1 ? matches.first : nil
     }
     private var target: String {
         let n = review?.affected ?? 0
@@ -115,6 +125,15 @@ struct AdvancedConfigurationView: View {
                 Label(issue, systemImage: "exclamationmark.triangle").fixedSize(
                     horizontal: false, vertical: true)
             }
+            if let blocked {
+                waiting(blocked)
+            } else if preview && issue == nil {
+                Label(
+                    "Ready to apply. This replaces the last backup for this target and section.",
+                    systemImage: "checkmark.circle"
+                )
+                .font(.callout).foregroundStyle(.secondary)
+            }
             Divider()
             controls
         }
@@ -124,6 +143,28 @@ struct AdvancedConfigurationView: View {
             profileID = nil
             profiles = []
             await load()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                if blocked != nil || preview { await recheck() }
+            }
+        }
+        .onChange(of: phase) { _, value in
+            if value == .active { Task { await recheck() } }
+        }
+        .alert("Quit CrossOver?", isPresented: $confirmingQuit) {
+            Button("Cancel", role: .cancel) {}
+            Button("Quit CrossOver") {
+                guard let app = crossOver, app == runningCrossOver, !app.isTerminated else {
+                    Task { await recheck() }
+                    return
+                }
+                if !app.terminate() { quitIssue = "CrossOver could not quit. Close it from its own menu." }
+                Task { await recheck() }
+            }
+        } message: {
+            Text(
+                "Save your work and close games first. CrossOver will be asked to quit normally. Windows apps may stay open. Game Layers will check again without applying changes."
+            )
         }
     }
 
@@ -183,15 +224,58 @@ struct AdvancedConfigurationView: View {
             ForEach(review.notes, id: \.self) { message in
                 Label(message, systemImage: "info.circle")
             }
-            if preview {
-                Label(
-                    "Applying saves the current values and replaces the last backup for this target and section.",
-                    systemImage: "clock.arrow.circlepath")
-            }
-            if let blocked {
-                Label(blocked, systemImage: "lock.fill").foregroundStyle(.primary).fontWeight(.medium)
-            }
         }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func waiting(_ reason: String) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(reason).fontWeight(.semibold)
+                Text(
+                    quitIssue
+                        ?? (scope == .launch
+                            ? "Close the game and its clients. Checking automatically."
+                            : "Windows apps can stay open after CrossOver quits. Checking automatically.")
+                )
+                .foregroundStyle(.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if scope != .launch && crossOver != nil {
+                Button("Quit CrossOver…") { confirmingQuit = true }.fixedSize()
+            }
+        }.font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func recheck() async {
+        guard !working, !checking, !confirmingQuit, let old = review, old.scope == scope else { return }
+        checking = true
+        defer { checking = false }
+        let lastScope = scope
+        do {
+            let reason = try await model.service.advancedBlock(game, scope: lastScope)
+            guard !Task.isCancelled, review == old, scope == lastScope, !working else { return }
+            crossOver = runningCrossOver
+            if crossOver == nil { quitIssue = nil }
+            guard reason != old.blocked else { return }
+            if reason != nil {
+                review?.blocked = reason
+                return
+            }
+            // A client may rewrite settings as it exits. Re-read before enabling Apply.
+            let current = try await model.service.advancedReview(game, scope: lastScope, profileID: profileID)
+            guard !Task.isCancelled, review == old, scope == lastScope, !working else { return }
+            if !current.sameReview(as: old) {
+                await load(keepDraft: true)
+                issue = "Settings changed while waiting. Review the latest values before applying."
+            } else {
+                review = current
+            }
+        } catch {
+            guard !Task.isCancelled, review == old, scope == lastScope, !working else { return }
+            review?.blocked = "Couldn’t verify running apps or settings. Refresh the library."
+        }
     }
 
     private var labelWidth: CGFloat { scope == .graphics ? 221 : 204 }
@@ -199,7 +283,7 @@ struct AdvancedConfigurationView: View {
     private func editorHeight(_ review: AdvancedReview) -> CGFloat {
         if scope == .graphics { return CGFloat(review.fields.count) * 48 }
         let libraries = scope == .libraries
-        let rows = min(review.fields.count, libraries ? 7 : 5)
+        let rows = min(review.fields.count, libraries ? 6 : 4)
         return CGFloat(rows) * (libraries ? 34 : 48) - 8
     }
 
@@ -267,9 +351,11 @@ struct AdvancedConfigurationView: View {
                     preview = false
                     restoring = false
                 }.keyboardShortcut(.cancelAction)
+                Button("Check Again", systemImage: "arrow.clockwise") { Task { await recheck() } }
+                    .disabled(checking).help("Recheck running apps and keep this preview")
                 Spacer()
                 Button(restoring ? "Restore Values" : "Apply Changes") { apply() }
-                    .buttonStyle(.borderedProminent).disabled(!ready || blocked != nil)
+                    .buttonStyle(.borderedProminent).disabled(!ready || blocked != nil || checking)
             } else {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await load(keepDraft: true) } }
                     .help(
@@ -309,6 +395,8 @@ struct AdvancedConfigurationView: View {
                 draft = result.current
             }
             profiles = result.profiles
+            crossOver = runningCrossOver
+            quitIssue = nil
             review = result
         } catch {
             issue = LibraryModel.managementError(error)
