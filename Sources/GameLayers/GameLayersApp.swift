@@ -23,6 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SidebarCommands()
                 InspectorCommands()
                 CommandMenu("Library") {
+                    Button("Advanced Configuration…") {
+                        if let game = library.game { library.sheet = .advanced(game) }
+                    }.keyboardShortcut("a", modifiers: [.command, .shift])
+                        .disabled(library.game == nil || library.busy || library.sheet != nil)
                     Button("Display Settings…") {
                         if let game = library.game { library.sheet = .display(game) }
                     }.keyboardShortcut("v", modifiers: [.command, .shift])
@@ -98,6 +102,7 @@ enum Sheet: Identifiable {
     case checks(String, [Check])
     case edit(Game)
     case manage(Game)
+    case advanced(Game)
     case display(Game)
     case fps(Game)
     case report(String)
@@ -111,6 +116,7 @@ enum Sheet: Identifiable {
         case .add: "add"
         case .checks: "checks"
         case .manage: "manage"
+        case .advanced: "advanced"
         case .display: "display"
         case .fps: "fps"
         case .edit: "edit"
@@ -386,6 +392,7 @@ struct LibraryView: View {
             case .runtimes: RuntimeManager(service: library.service)
             case .add: EntryEditor(model: library, game: nil)
             case .report(let markdown): ReportPreview(markdown: markdown)
+            case .advanced(let game): AdvancedConfigurationView(model: library, game: game)
             case .display(let game): DisplaySettingsView(game: game, model: library)
             case .fps(let game): FPSControlView(game: game, model: library)
             case .manage(let game): ManagementView(game: game, model: library)

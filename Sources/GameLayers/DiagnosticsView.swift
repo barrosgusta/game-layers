@@ -44,6 +44,8 @@ struct RuntimePanel: View {
                     .fixedSize()
                     .accessibilityLabel(inspecting ? "Hide runtime inspector" : "Show runtime inspector")
             }
+            Button("Advanced Configuration…", systemImage: "slider.horizontal.3") { model.sheet = .advanced(game) }
+                .disabled(model.busy).help("Review advanced configuration (⇧⌘A)")
         }
     }
 }
