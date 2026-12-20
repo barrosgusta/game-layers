@@ -44,8 +44,10 @@ struct RuntimePanel: View {
                     .fixedSize()
                     .accessibilityLabel(inspecting ? "Hide runtime inspector" : "Show runtime inspector")
             }
-            Button("Advanced Configuration…", systemImage: "slider.horizontal.3") { model.sheet = .advanced(game) }
-                .disabled(model.busy).help("Review advanced configuration (⇧⌘A)")
+            Button("Advanced Configuration…", systemImage: "slider.horizontal.3") {
+                model.sheet = .advanced(game)
+            }
+            .disabled(model.busy).help("Review advanced configuration (⇧⌘A)")
         }
     }
 }
@@ -84,59 +86,78 @@ struct GameInspector: View {
         let report = model.report(for: game)
         Form {
             Section("Installation") {
-                info("Bottle", game.bottle.name)
+                if game.isCrossOver {
+                    info("Bottle", game.bottle.name)
+                } else {
+                    info("Source", game.sourceName)
+                }
+                if game.bottle.isWine { info("Prefix", game.bottle.name) }
                 info("Executable", game.exe)
                 if let id = game.steamID { info("Steam app", id) }
                 if !game.build.isEmpty { info("Build", game.build) }
-                info("MSync", game.bottle.msync ? "On" : "Off")
+                if game.isCrossOver { info("MSync", game.bottle.msync ? "On" : "Off") }
                 if !game.display.isEmpty { info("Display", game.display) }
                 Button("Run Checks") { model.check(game) }.disabled(model.busy)
             }
-            Section("Graphics") {
-                info(
-                    "Bottle setting",
-                    game.bottle.preference == .other
-                        ? game.bottle.rawPreference : game.bottle.preference.rawValue)
-                info("Configured", game.renderer.rawValue)
-                Text(game.evidence).font(.callout).foregroundStyle(.secondary)
-                info("Loaded", RuntimeSummary(game: game, report: report).value)
-                if let report, case .matched(let pid) = report.state {
-                    info("Process ID", String(pid))
-                    if let metal = report.metal { info("D3DMetal", metal) }
-                    if let wine = report.wine { info("Wine", wine) }
-                    if !report.modules.isEmpty {
-                        info("Mapped files", report.modules.joined(separator: ", "))
+            if game.application == nil {
+                Section("Graphics") {
+                    if game.isCrossOver {
+                        info(
+                            "Bottle setting",
+                            game.bottle.preference == .other
+                                ? game.bottle.rawPreference : game.bottle.preference.rawValue)
+                        info("Configured", game.renderer.rawValue)
                     }
+                    Text(game.evidence).font(.callout).foregroundStyle(.secondary)
+                    info("Loaded", RuntimeSummary(game: game, report: report).value)
+                    if let report, case .matched(let pid) = report.state {
+                        info("Process ID", String(pid))
+                        if let metal = report.metal { info("D3DMetal", metal) }
+                        if let wine = report.wine { info("Wine", wine) }
+                        if !report.modules.isEmpty {
+                            info("Mapped files", report.modules.joined(separator: ", "))
+                        }
+                    }
+                }
+            } else if let app = game.application {
+                Section("Application") {
+                    info("Discovery", app.automatic ? "Automatic" : "Added manually")
+                    if let revision = app.revision { info("Revision", revision) }
+                    if let report, case .matched(let pid) = report.state { info("Process ID", String(pid)) }
                 }
             }
             Section {
-                Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
-                    .help("Check versions and review upgrades (⇧⌘R)").disabled(model.busy)
-                DisclosureGroup("Installed runtimes", isExpanded: $showInstalled) {
-                    if let installed {
-                        if installed.isEmpty {
-                            Text("No runtime found in standard folders.").foregroundStyle(.secondary)
+                if game.isCrossOver {
+                    Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
+                        .help("Check versions and review upgrades (⇧⌘R)").disabled(model.busy)
+                    DisclosureGroup("Installed runtimes", isExpanded: $showInstalled) {
+                        if let installed {
+                            if installed.isEmpty {
+                                Text("No runtime found in standard folders.").foregroundStyle(.secondary)
+                            }
+                            ForEach(installed) { item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.name).fontWeight(.medium)
+                                    ForEach(item.components, id: \.self) {
+                                        Text($0).foregroundStyle(.secondary).font(.callout)
+                                    }
+                                }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            ProgressView().controlSize(.small)
                         }
-                        ForEach(installed) { item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name).fontWeight(.medium)
-                                ForEach(item.components, id: \.self) {
-                                    Text($0).foregroundStyle(.secondary).font(.callout)
-                                }
-                            }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        }
-                    } else {
-                        ProgressView().controlSize(.small)
                     }
                 }
                 DisclosureGroup("Local paths", isExpanded: $showPaths) {
                     info("Game folder", game.folder.path)
                     if let cache = game.cache { info("Shader cache", cache.path) }
-                    info("Backups", model.inventory.settings.backupRoot.path)
+                    if game.bottle.isWine { info("Prefix", game.bottle.root.path) }
+                    if game.isCrossOver { info("Backups", model.inventory.settings.backupRoot.path) }
                 }
             }
         }.formStyle(.grouped).accessibilityLabel("Game inspector")
             .task(id: model.refreshed) {
+                guard game.isCrossOver else { return }
                 let items = await RuntimeInspector().installed(for: game)
                 guard !Task.isCancelled else { return }
                 installed = items

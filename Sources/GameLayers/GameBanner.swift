@@ -85,7 +85,7 @@ struct GameBanner: View {
                         .foregroundStyle(!game.present || game.executable == nil ? Color.yellow : Color.mint)
                     Text(status)
                     Text("·")
-                    Text(game.isCustom ? "Custom entry" : "Steam")
+                    Text(game.sourceName)
                 }.font(.callout.weight(.medium))
             }.foregroundStyle(.white).padding(22)
         }
@@ -93,7 +93,7 @@ struct GameBanner: View {
             height: artwork.scene != nil ? 194 : artwork.header == nil ? 138 : 164, alignment: .bottomLeading
         )
         .accessibilityElement(children: .ignore).accessibilityLabel(game.title)
-        .accessibilityValue(status + (game.isCustom ? ", custom entry" : ", Steam")).accessibilityAddTraits(
+        .accessibilityValue(status + ", " + game.sourceName).accessibilityAddTraits(
             .isHeader
         )
         .task(id: game.management.artworkKey) {

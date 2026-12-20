@@ -191,7 +191,7 @@ extension LibraryService {
             saved = nil
             errorMessage = "Couldn’t read the local snapshot. Its file will be left untouched."
         }
-        guard let game = inventory.games.first(where: { $0.id == selected.id }),
+        guard let game = inventory.games.first(where: { $0.id == selected.id }), game.isCrossOver,
             game.bottle.root == selected.bottle.root, game.executable == selected.executable
         else {
             throw Problem(

@@ -21,12 +21,19 @@ package actor LibraryService {
     var knownGood: KnownGoodStore {
         KnownGoodStore(root: settingsFile.deletingLastPathComponent().appending(path: "Known Good"))
     }
-    package init(settingsFile: URL = Settings.support.appending(path: "Library.json")) {
+    let applicationRoots: [URL]
+    package init() {
+        self.init(
+            settingsFile: Settings.support.appending(path: "Library.json"), applicationRoots: MacGame.roots)
+    }
+    package init(settingsFile: URL, applicationRoots: [URL] = []) {
+        self.applicationRoots = applicationRoots
         self.settingsFile = settingsFile
         self.runtimeLocations = RuntimeLocations()
     }
     init(settingsFile: URL, runtimeLocations: RuntimeLocations) {
         self.settingsFile = settingsFile
+        self.applicationRoots = []
         self.runtimeLocations = runtimeLocations
     }
     package func systemCheck() throws -> SystemCheck {
@@ -34,8 +41,11 @@ package actor LibraryService {
     }
     package func scan() throws -> Inventory {
         let settings = try Settings.load(from: settingsFile)
+        let entries = try Processes.list()
         var inventory = Discovery(
-            settings: settings, processes: try Processes.current(), cacheRoot: Discovery.defaultCache
+            settings: settings, processes: Set(entries.map(\.name)), cacheRoot: Discovery.defaultCache,
+            applicationRoots: applicationRoots,
+            runningApplications: Set(entries.filter { $0.uid == getuid() }.map(\.command))
         ).scan()
         inventory.hasSavedSettings = settingsFile.exists
         for index in inventory.games.indices {
@@ -65,8 +75,20 @@ package actor LibraryService {
         return result
     }
     static func installationChecks(_ game: Game, backupsOnline: Bool) -> [Check] {
+        if let app = game.application {
+            var result = [
+                Check("Application bundle", app.bundle.directory),
+                Check("Validated executable", app.executable != nil),
+            ]
+            if let available = app.workFolderAvailable {
+                result.append(Check("MacNativeGames work folder", available))
+            }
+            return result
+        }
         var result = [
-            Check("Bottle folder", game.bottle.root.appending(path: "drive_c").directory),
+            game.bottle.isWine
+                ? Check("Wine prefix", game.bottle.prefixAvailable)
+                : Check("Bottle folder", game.bottle.root.appending(path: "drive_c").directory),
             Check("Game executable", game.executable?.file == true),
         ]
         if let id = game.steamID {
@@ -89,7 +111,7 @@ package actor LibraryService {
     }
     func fresh(_ game: Game, in current: Inventory) throws -> Game {
         guard let now = current.games.first(where: { $0.id == game.id }), game.executable == now.executable,
-            game.cache == now.cache,
+            game.cache == now.cache, game.application == now.application, game.bottle.kind == now.bottle.kind,
             game.build == now.build, game.bottle.root == now.bottle.root, game.launcher == now.launcher
         else {
             throw Problem("Your installation changed. Refresh before continuing.")
@@ -101,6 +123,7 @@ package actor LibraryService {
     {
         let inventory = try scan()
         let game = try fresh(selected, in: inventory)
+        try game.requireCrossOver()
         try require(
             settings == inventory.settings && inventory.backupsOnline,
             "Verify the backup folder and refresh the library.")

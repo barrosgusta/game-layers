@@ -82,7 +82,9 @@ struct History {
         return String(format: "0x%08X", UInt32(truncatingIfNeeded: n))
     }
 
-    func sessions(_ id: String, exe: String, folder: URL? = nil) -> [Session] {
+    func sessions(_ id: String, exe: String, folder: URL? = nil, includeLauncherLogs: Bool = true)
+        -> [Session]
+    {
         let steam = steamRows[id] ?? []
         let ea = eaRows[exe.lowercased()] ?? []
         guard !steam.isEmpty || !ea.isEmpty else { return [] }
@@ -146,7 +148,7 @@ struct History {
                     of: #"^backtrace[0-9]*\.txt$"#, options: .regularExpression) != nil
             }
         }
-        if id == HotPursuit.id && exe.lowercased() == "nfs11remastered.exe" {
+        if includeLauncherLogs && id == HotPursuit.id && exe.lowercased() == "nfs11remastered.exe" {
             files += Settings.home.appending(path: "Library/Logs/NFS Hot Pursuit Remastered").children
                 .filter { $0.lastPathComponent.hasPrefix("launch-") && $0.pathExtension == "log" }
             if let location = settings.diagnostics {

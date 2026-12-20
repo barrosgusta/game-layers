@@ -159,6 +159,7 @@ extension LibraryService {
     private func advancedState(_ game: Game, inventory: Inventory, scope: AdvancedScope, profileID: String?)
         throws -> AdvancedReview
     {
+        try game.requireCrossOver()
         var choices = [SteamProfileChoice]()
         if scope == .launch {
             #if LOCAL_STAGEIN

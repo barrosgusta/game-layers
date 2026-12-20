@@ -139,7 +139,8 @@ struct SessionPanel: View {
         let versions = [item.wine.map { "Wine " + $0 }, item.metal.map { "D3DMetal " + $0 }].compactMap { $0 }
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(layers.isEmpty ? "Layer unknown" : layers).fontWeight(.medium)
+                Text(game.application != nil ? game.sourceName : layers.isEmpty ? "Layer unknown" : layers)
+                    .fontWeight(.medium)
                 Spacer()
                 Text(item.elapsed).monospacedDigit()
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(item.duration)))

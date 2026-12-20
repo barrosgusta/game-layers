@@ -24,7 +24,7 @@ struct LibraryFilterBar: View {
                     }
                     Picker("Bottle", selection: $model.filters.bottle) {
                         Text("All Bottles").tag(String?.none)
-                        ForEach(Set(model.inventory.games.map(\.bottle.name)).sorted(), id: \.self) {
+                        ForEach(Set(model.inventory.bottles.map(\.name)).sorted(), id: \.self) {
                             Text($0).tag(Optional($0))
                         }
                     }
@@ -32,7 +32,9 @@ struct LibraryFilterBar: View {
                         Text("All Layers").tag(Renderer?.none)
                         ForEach(
                             Renderer.allCases.filter { layer in
-                                model.inventory.games.contains { $0.renderer == layer }
+                                model.inventory.games.contains {
+                                    $0.application == nil && $0.renderer == layer
+                                }
                             }
                         ) {
                             Text($0.rawValue).tag(Optional($0))

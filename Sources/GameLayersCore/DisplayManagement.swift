@@ -208,6 +208,7 @@ extension LibraryService {
     }
 
     private func displayTarget(_ game: Game, scope: DisplayScope) throws -> DisplayTarget {
+        try game.requireCrossOver()
         guard game.present, let exe = game.executable, exe.file, exe.pathExtension.lowercased() == "exe",
             game.bottle.root.appending(path: "drive_c").directory
         else { throw DisplayTarget.offline }

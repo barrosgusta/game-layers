@@ -54,7 +54,7 @@ struct WelcomeView: View {
     private var count: String {
         let games = model.inventory.games.count
         let bottles = model.inventory.bottles.count
-        if bottles == 0 { return "Choose a CrossOver Bottles folder to get started." }
+        if games == 0 { return "Connect your games to get started." }
         return
             "\(games) \(games == 1 ? "entry" : "entries") · \(bottles) \(bottles == 1 ? "bottle" : "bottles")"
     }
@@ -66,12 +66,12 @@ struct WelcomeView: View {
                 if model.inventory.bottles.isEmpty {
                     tip(
                         "folder", "Connect your library",
-                        "In Settings, choose the folder that contains your CrossOver bottles. Reconnect external drives before refreshing."
+                        "Add a Mac app or Wine prefix with Add Game (⌘N). Connect a CrossOver Bottles folder in Settings."
                     )
                 } else {
                     tip(
                         "gamecontroller", "Find your games",
-                        "Steam games appear automatically. Use Add Game (⌘N) for a standalone Windows executable in a bottle."
+                        "Mac game apps and Steam games appear automatically. Use Add Game (⌘N) for another app, Wine prefix or Windows executable."
                     )
                 }
                 Divider()
@@ -82,7 +82,7 @@ struct WelcomeView: View {
                 Divider()
                 tip(
                     "stethoscope", "Check a setup",
-                    "Open Compatibility Doctor (⇧⌘D) to review local evidence. Save a Known Good snapshot once you’ve tested the game."
+                    "Use Run Checks to verify files. For CrossOver games, open Compatibility Doctor (⇧⌘D) to review settings and save a tested configuration."
                 )
             }
             .padding(18).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))

@@ -49,12 +49,25 @@ package enum DiagnosticReport {
         var lines = [
             "## Game Layers diagnostics", "",
             "- Game Layers \(app) · macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
-            "- \(source)" + (number(game.build).map { " · build " + $0 } ?? ""),
-            "- Configured layer · \(game.renderer.rawValue)",
-            "- Bottle preference · \(game.bottle.preference.rawValue)",
-            "- MSync · " + (game.bottle.msync ? "enabled" : "disabled"),
             "- Installation · " + (game.present ? "available" : "offline"),
         ]
+        if let application = game.application {
+            lines.append("- " + game.sourceName + (application.version.map { " · " + $0 } ?? ""))
+            if let available = application.workFolderAvailable {
+                lines.append("- Work folder · " + (available ? "available" : "offline"))
+            }
+            if case .matched = live?.state { lines.append("- App process matched") }
+            lines.append("- Completed observations · \(history.count)")
+            return lines.joined(separator: "\n") + "\n"
+        }
+        lines.append(
+            "- " + (game.bottle.isWine ? "Wine · " : "") + source
+                + (number(game.build).map { " · build " + $0 } ?? ""))
+        if game.isCrossOver {
+            lines.append("- Configured layer · \(game.renderer.rawValue)")
+            lines.append("- Bottle preference · \(game.bottle.preference.rawValue)")
+            lines.append("- MSync · " + (game.bottle.msync ? "enabled" : "disabled"))
+        }
         if let live, case .matched = live.state {
             lines.append("- Loaded · " + layers(live.layers, wine: live.wine, metal: live.metal))
         } else {

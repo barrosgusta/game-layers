@@ -40,33 +40,45 @@ struct GameView: View {
                 GameBanner(game: game, running: running, service: model.service)
                 VStack(alignment: .leading, spacing: 18) {
                     GameControls(game: game, model: model)
-                    ForEach(model.inventory.warnings, id: \.self) { warning in
+                    ForEach(
+                        Array(
+                            Set(
+                                (game.isCrossOver ? model.inventory.warnings : [])
+                                    + model.inventory.sourceWarnings)
+                        ).sorted(), id: \.self
+                    ) { warning in
                         Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(
                             .callout)
                     }
-                    let layout =
-                        wide
-                        ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
-                        : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
-                    layout {
-                        VStack(alignment: .leading, spacing: 18) {
-                            RuntimePanel(game: game, model: model, inspecting: $inspecting)
-                            PerformancePanel(game: game, model: model)
-                            DisplayPanel(game: game, model: model)
-                            installation
-                            if let mode = game.launcher {
-                                launcher(mode)
-                            } else if wide && !game.sessions.isEmpty {
-                                ExitHistory(sessions: game.sessions)
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 18) {
-                            cache
-                            SessionPanel(game: game, model: model)
-                            if (!wide || game.launcher != nil) && !game.sessions.isEmpty {
-                                ExitHistory(sessions: game.sessions)
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    if game.isCrossOver {
+                        let layout =
+                            wide
+                            ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                        layout {
+                            VStack(alignment: .leading, spacing: 18) {
+                                RuntimePanel(game: game, model: model, inspecting: $inspecting)
+                                PerformancePanel(game: game, model: model)
+                                DisplayPanel(game: game, model: model)
+                                installation
+                                if let mode = game.launcher {
+                                    launcher(mode)
+                                } else if wide && !game.sessions.isEmpty {
+                                    ExitHistory(sessions: game.sessions)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 18) {
+                                cache
+                                SessionPanel(game: game, model: model)
+                                if (!wide || game.launcher != nil) && !game.sessions.isEmpty {
+                                    ExitHistory(sessions: game.sessions)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        ExpandedGamePanel(game: game, model: model)
+                        SessionPanel(game: game, model: model)
+                        if !game.sessions.isEmpty { ExitHistory(sessions: game.sessions) }
                     }
                     if let refreshed = model.refreshed {
                         Text("Refreshed \(refreshed.formatted(date:.omitted,time:.shortened))")

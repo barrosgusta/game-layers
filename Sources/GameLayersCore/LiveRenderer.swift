@@ -5,12 +5,14 @@ struct ProcessEntry: Sendable {
     let pid: Int32
     let uid: UInt32
     let name: String
+    let command: String
 
     init?(_ line: Substring) {
         let fields = line.split(maxSplits: 2, whereSeparator: \.isWhitespace)
         guard fields.count == 3, let user = UInt32(fields[0]), let id = Int32(fields[1]), id > 0,
             let last = fields[2].split(whereSeparator: { $0 == "/" || $0 == "\\" }).last
         else { return nil }
+        command = String(fields[2])
         pid = id
         uid = user
         name = last.trimmingCharacters(in: .whitespaces).lowercased()
@@ -65,8 +67,13 @@ enum LiveRenderer {
 
     static func inspect(
         executable: URL, processes: [ProcessEntry], user: UInt32 = getuid(),
-        mappings: (Int32) -> Set<String>? = paths
+        application: Bool = false, mappings: (Int32) -> Set<String>? = paths
     ) -> LiveReport {
+        if application {
+            let matches = processes.filter { $0.uid == user && $0.command == executable.path }
+            if matches.count > 1 { return LiveReport(state: .ambiguous) }
+            return LiveReport(state: matches.first.map { .matched($0.pid) } ?? .idle)
+        }
         let name = executable.lastPathComponent.lowercased()
         let candidates = processes.filter { $0.uid == user && ($0.name == name || $0.isWine) }
         var matches = [(Int32, Set<String>)]()
@@ -162,7 +169,8 @@ package actor RuntimeInspector {
         guard let exe = game.executable, game.present, let entries = try? Processes.list() else {
             return LiveReport(state: .unavailable)
         }
-        let result = LiveRenderer.inspect(executable: exe, processes: entries)
+        let result = LiveRenderer.inspect(
+            executable: exe, processes: entries, application: game.application != nil)
         if sharedExecutable, case .matched = result.state { return LiveReport(state: .ambiguous) }
         return result
     }

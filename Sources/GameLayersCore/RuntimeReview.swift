@@ -146,7 +146,8 @@ extension LibraryService {
     package func runtimeReview(
         comparing url: URL? = nil, installedID: String? = nil, with selected: String? = nil
     ) throws -> RuntimeReview {
-        let inventory = try scan()
+        var inventory = try scan()
+        inventory.games.removeAll { !$0.isCrossOver }
         let items = RuntimeInstallation.scan(
             games: inventory.games, applications: runtimeLocations.applications,
             runtimes: runtimeLocations.runtimes)

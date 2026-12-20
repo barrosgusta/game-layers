@@ -4,6 +4,8 @@ struct Discovery {
     let settings: Settings
     let processes: Set<String>
     let cacheRoot: URL
+    var applicationRoots: [URL] = []
+    var runningApplications: Set<String> = []
     static let defaultCache: URL = {
         var bytes = [CChar](repeating: 0, count: Int(PATH_MAX))
         let length = confstr(_CS_DARWIN_USER_CACHE_DIR, &bytes, bytes.count)
@@ -56,12 +58,31 @@ struct Discovery {
         output.clientsRunning = Processes.busy(processes)
         let root = settings.bottleRoot
         if !root.directory { output.warnings.append("Choose your CrossOver Bottles folder in Settings.") }
-        output.bottles = root.children.filter {
-            $0.appending(path: "cxbottle.conf").file
-                || ($0.appending(path: "drive_c").directory && $0.appending(path: "system.reg").file)
-        }.map(Bottle.init).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        for child in root.children.sorted(by: {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }) {
+            if child.appending(path: "cxbottle.conf").file {
+                output.bottles.append(Bottle(root: child))
+            } else if child.directory {
+                // Preserve pre-0.14 Steam IDs and executable choices in the configured Bottles folder.
+                let prefix = child.canonical
+                if Bottle.validPrefix(prefix, legacy: true),
+                    settings.winePrefixes?.contains(prefix.path) != true
+                {
+                    output.prefixes.append(Bottle(external: prefix, kind: .legacyWine))
+                }
+            }
+        }
         var games = [Game]()
-        for bottle in output.bottles {
+        for path in settings.winePrefixes ?? [] {
+            let url = URL(fileURLWithPath: path)
+            if Bottle.validPrefix(url) {
+                output.prefixes.append(Bottle(external: url, kind: .wine))
+            } else {
+                output.sourceWarnings.append("Wine prefix unavailable · " + url.lastPathComponent)
+            }
+        }
+        for bottle in output.environments {
             var seen = Set<String>()
             for relative in [
                 "drive_c/Program Files (x86)/Steam", "drive_c/Program Files/Steam", "drive_c/Steam",
@@ -73,7 +94,11 @@ struct Discovery {
                     let warning =
                         "Steam library unavailable in " + bottle.name
                         + ". Check the mapped drive and refresh."
-                    if !output.warnings.contains(warning) { output.warnings.append(warning) }
+                    if bottle.isWine {
+                        if !output.sourceWarnings.contains(warning) { output.sourceWarnings.append(warning) }
+                    } else if !output.warnings.contains(warning) {
+                        output.warnings.append(warning)
+                    }
                 }
                 for folder in Self.steamRoots(steam, bottle: bottle, offline: markOffline) {
                     if !folder.directory {
@@ -94,8 +119,13 @@ struct Discovery {
                             let title = field("name"), !seen.contains(appID)
                         else { continue }
                         let path = folder.appending(path: "common").appending(path: dir)
-                        let id = "steam/" + bottle.name + "/" + appID
-                        let override = settings.custom.first { $0.id == Self.overrideKey(id) }
+                        let id =
+                            bottle.linkedPrefix != nil
+                            ? "wine/" + fingerprint([bottle.id]) + "/" + appID
+                            : "steam/" + bottle.name + "/" + appID
+                        let override = settings.custom.first {
+                            $0.id == Self.overrideKey(id) && $0.winePrefix == bottle.linkedPrefix
+                        }
                         let exe =
                             override.map { URL(fileURLWithPath: $0.executable) }
                             ?? Self.executable(in: path, appID: appID)
@@ -106,9 +136,10 @@ struct Discovery {
                         game.steamInstall = path
                         if let exe {
                             game.sessions = history.sessions(
-                                appID, exe: exe.lastPathComponent, folder: game.folder)
+                                appID, exe: exe.lastPathComponent, folder: game.folder,
+                                includeLauncherLogs: !bottle.isWine)
                         }
-                        if appID == HotPursuit.id {
+                        if !bottle.isWine && appID == HotPursuit.id {
                             HotPursuit.inspect(&game, settings: settings)
                         }
                         games.append(game)
@@ -117,9 +148,16 @@ struct Discovery {
             }
         }
         for entry in settings.custom where !entry.id.hasPrefix("override-") {
-            let bottle =
-                output.bottles.first { $0.name == entry.bottle }
-                ?? Bottle(root: root.appending(path: entry.bottle))
+            let bottle: Bottle
+            if let path = entry.winePrefix {
+                bottle =
+                    output.prefixes.first { $0.id == path }
+                    ?? Bottle(external: URL(fileURLWithPath: path), kind: .wine)
+            } else {
+                bottle =
+                    output.environments.first { $0.linkedPrefix == nil && $0.name == entry.bottle }
+                    ?? Bottle(root: root.appending(path: entry.bottle))
+            }
             let path = URL(fileURLWithPath: entry.executable)
             games.append(
                 make(entry.id, entry.title, bottle, path.deletingLastPathComponent(), path, nil, nil, ""))
@@ -140,6 +178,7 @@ struct Discovery {
                 }
             }
         }
+        games += MacGame.discover(settings: settings, roots: applicationRoots, running: runningApplications)
         output.games = games.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         return output
     }
@@ -153,15 +192,17 @@ struct Discovery {
     ) -> Game {
         let actual = exe?.canonical
         let folder = actual?.deletingLastPathComponent() ?? root
-        let present = actual?.file ?? root.directory
+        let present = (actual?.file ?? root.directory) && (!bottle.isWine || bottle.prefixAvailable)
         let running = actual.map { processes.contains($0.lastPathComponent.lowercased()) } ?? false
         let adapter = LayerAdapter.detect(bottle: bottle, exe: actual, cacheRoot: cacheRoot)
         return Game(
             id: id, title: title, bottle: bottle, steamID: steamID, steam: steam, build: build,
             folder: folder, executable: actual,
             present: present, running: running, renderer: adapter.layer, evidence: adapter.reason,
-            display: Display.read(steamID, exe: actual, bottle: bottle, folder: folder, layer: adapter.layer),
-            cache: adapter.cache)
+            display: bottle.isWine
+                ? ""
+                : Display.read(steamID, exe: actual, bottle: bottle, folder: folder, layer: adapter.layer),
+            cache: bottle.isWine ? nil : adapter.cache)
     }
 }
 
@@ -174,7 +215,9 @@ struct LayerAdapter {
         guard let exe, exe.pathExtension.lowercased() == "exe" else {
             return Self(
                 layer: pref,
-                reason: "Bottle preference. Choose a game executable to inspect local overrides.", cache: nil)
+                reason: bottle.isWine
+                    ? "Choose an executable to inspect local graphics files."
+                    : "Bottle preference. Choose a game executable to inspect local overrides.", cache: nil)
         }
         let directory = exe.deletingLastPathComponent()
         func has(_ name: String) -> Bool { directory.appending(path: name).file }
@@ -193,6 +236,12 @@ struct LayerAdapter {
         }
         if has("dxmt.conf") && (has("d3d11.dll") || has("dxgi.dll")) {
             return Self(layer: .dxmt, reason: "Local Direct3D proxy and dxmt.conf suggest DXMT", cache: nil)
+        }
+        if bottle.isWine {
+            return Self(
+                layer: .other,
+                reason: "No recognized local graphics layer. Inspect a running session for more evidence.",
+                cache: nil)
         }
         let proxy = ["d3d9.dll", "d3d11.dll", "dxgi.dll", "d3d12.dll"].contains(where: has)
         let reason = proxy ? "Bottle preference. A local graphics DLL may override it." : "Bottle preference"

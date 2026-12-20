@@ -26,16 +26,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     Button("Advanced Configuration…") {
                         if let game = library.game { library.sheet = .advanced(game) }
                     }.keyboardShortcut("a", modifiers: [.command, .shift])
-                        .disabled(library.game == nil || library.busy || library.sheet != nil)
+                        .disabled(library.game?.isCrossOver != true || library.busy || library.sheet != nil)
                     Button("Display Settings…") {
                         if let game = library.game { library.sheet = .display(game) }
                     }.keyboardShortcut("v", modifiers: [.command, .shift])
-                        .disabled(library.game == nil || library.busy || library.sheet != nil)
+                        .disabled(library.game?.isCrossOver != true || library.busy || library.sheet != nil)
                     Button("FPS Control…") {
                         if let game = library.game { library.sheet = .fps(game) }
                     }.keyboardShortcut("l", modifiers: [.command, .shift])
                         .disabled(
-                            library.game?.management.unreadable != false || library.busy
+                            library.game?.isCrossOver != true || library.game?.management.unreadable != false
+                                || library.busy
                                 || library.sheet != nil)
                     Button("Launch Game…") { library.launching = library.game }
                         .keyboardShortcut(.return, modifiers: .command)
@@ -63,17 +64,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if let game = library.game { library.sheet = .doctor(game, .profile) }
                     }
                     .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(
-                        library.game == nil || library.busy)
+                        library.game?.isCrossOver != true || library.busy)
                     Button("Compatibility Doctor…") {
                         if let game = library.game { library.sheet = .doctor(game) }
                     }
                     .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(
-                        library.game == nil || library.busy)
+                        library.game?.isCrossOver != true || library.busy)
                     Button("Run Checks") { if let game = library.game { library.check(game) } }
                         .disabled(library.game == nil || library.busy)
                     Button("Advanced Diagnostics…") {
                         if let game = library.game { library.sheet = .diagnostics(game) }
-                    }.keyboardShortcut("i", modifiers: [.shift,.command])
+                    }.keyboardShortcut("i", modifiers: [.shift, .command])
                         .disabled(library.game == nil || library.busy || library.sheet != nil)
                     Button("Export Diagnostics…") { library.previewReport() }
                         .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(library.game == nil)
@@ -137,13 +138,15 @@ struct Message: Identifiable {
 }
 enum Grouping: String, CaseIterable, Identifiable {
     case renderer = "Graphics Layer"
-    case bottle = "Bottle"
+    case bottle = "Bottle or Prefix"
+    case source = "Environment"
     case library = "All Games"
     var id: Self { self }
     func section(_ game: Game) -> String {
         switch self {
-        case .renderer: game.renderer.rawValue
-        case .bottle: game.bottle.name
+        case .renderer: game.application == nil ? game.renderer.rawValue : game.sourceName
+        case .bottle: game.bottle.selectionLabel
+        case .source: game.environmentName
         case .library: "Library"
         }
     }
@@ -226,13 +229,25 @@ enum Grouping: String, CaseIterable, Identifiable {
         Task {
             defer { busy = false }
             do {
+                let linked = (settings.winePrefixes ?? []).first {
+                    inventory.settings.winePrefixes?.contains($0) != true
+                }
                 if let removing {
                     inventory = try await service.removeEntry(removing, previous: settings)
                 } else {
                     inventory = try await service.update(settings, previous: inventory.settings)
                 }
-                if select != nil { clearFilters() }
-                chooseVisible(preferred: select)
+                if select != nil || linked != nil { clearFilters() }
+                let added = linked.flatMap { path in inventory.games.first { $0.bottle.linkedPrefix == path }
+                }
+                chooseVisible(preferred: select ?? added?.id)
+                if linked != nil && added == nil {
+                    message = Message(
+                        title: "Wine Prefix Linked",
+                        detail:
+                            "No Steam games were found. Choose Add Game → Windows Game to link a standalone executable."
+                    )
+                }
                 await loadSessions()
                 refreshed = Date()
             } catch {
@@ -296,9 +311,11 @@ struct LibraryView: View {
                             )
                             .contextMenu {
                                 GameActions(model: library, game: game)
-                                if game.isCustom {
+                                if game.isCustom || game.application != nil {
                                     Button(
-                                        "Remove from Library…", systemImage: "minus.circle",
+                                        game.application == nil
+                                            ? "Remove from Library…" : "Hide from Library…",
+                                        systemImage: "minus.circle",
                                         role: .destructive
                                     ) { removing = game }.disabled(library.busy)
                                 }
@@ -347,19 +364,24 @@ struct LibraryView: View {
                         Label("Add Your Games", systemImage: "gamecontroller")
                     } description: {
                         Text(
-                            library.inventory.warnings.first
-                                ?? "Choose a CrossOver Bottles folder to find Steam games, or add a Windows executable from a bottle."
+                            library.inventory.sourceWarnings.first ?? library.inventory.warnings.first
+                                ?? "Add a Mac app, a Wine prefix or a Windows game. Choose the CrossOver Bottles folder in Settings."
                         )
                     } actions: {
                         SettingsLink { Text("Choose Folders…") }
-                        Button("Add Game…") { library.sheet = .add }.disabled(
-                            library.inventory.bottles.isEmpty)
+                        Button("Add Game…") { library.sheet = .add }.disabled(library.busy)
                     }
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: library.game?.id)
                 .navigationTitle(library.game?.title ?? "Game Layers")
-                .navigationSubtitle(library.game.map { $0.bottle.name + " · " + $0.renderer.rawValue } ?? "")
+                .navigationSubtitle(
+                    library.game.map {
+                        $0.isCrossOver
+                            ? $0.bottle.name + " · " + $0.renderer.rawValue
+                            : $0.application == nil ? $0.bottle.selectionLabel : $0.sourceName
+                    } ?? ""
+                )
                 .toolbar(id: "library.actions") {
                     LibraryToolbar(model: library, inspecting: $inspecting)
                 }
@@ -416,32 +438,45 @@ struct LibraryView: View {
             Text(library.message?.detail ?? "")
         }
         .alert(
-            "Open the linked shortcut?",
+            library.launching?.application == nil ? "Open the linked shortcut?" : "Open this Mac app?",
             isPresented: Binding(
                 get: { library.launching != nil }, set: { if !$0 { library.launching = nil } }),
             presenting: library.launching
         ) { game in
             Button("Cancel", role: .cancel) {}
-            Button("Open Shortcut") { library.openShortcut(game) }
+            Button(game.application == nil ? "Open Shortcut" : "Open App") { library.openGame(game) }
         } message: { game in
-            Text(
-                "\(game.title) · \(game.bottle.name)\n\nOpen \(game.management.shortcut?.name ?? "shortcut") with macOS? The shortcut controls what starts."
-                    + (game.management.fps == nil
-                        ? ""
-                        : "\n\nThis ordinary shortcut skips the Game Layers FPS request. Use Performance for a limited launch.")
-            )
+            if let app = game.application {
+                Text(
+                    "Open \(app.bundle.lastPathComponent) with macOS?\n\n\((app.bundle.path as NSString).abbreviatingWithTildeInPath)\n\nOnly open apps you trust."
+                )
+            } else {
+                Text(
+                    "\(game.title) · \(game.bottle.name)\n\nOpen \(game.management.shortcut?.name ?? "shortcut") with macOS? The shortcut controls what starts."
+                        + (game.management.fps == nil
+                            ? ""
+                            : "\n\nThis ordinary shortcut skips the Game Layers FPS request. Use Performance for a limited launch.")
+                )
+            }
         }
         .alert(
-            "Remove this entry?",
+            removing?.application == nil ? "Remove this entry?" : "Hide this app?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { game in
-            Button("Remove", role: .destructive) { library.remove(game) }
+            Button(game.application == nil ? "Remove" : "Hide", role: .destructive) { library.remove(game) }
             Button("Cancel", role: .cancel) {}
         } message: { game in
-            Text(
-                "Remove \(game.title), its favorite, FPS preference, banner copy and shortcut link from Game Layers? Original files, saves, shortcuts and backups stay in place."
-            )
+            if let app = game.application {
+                Text(
+                    "Hide \(game.title) and keep its files, artwork and favorites? "
+                        + (app.automatic
+                            ? "Restore hidden apps in Settings." : "Use Add Game to link it again."))
+            } else {
+                Text(
+                    "Remove \(game.title), its favorite, FPS preference, banner copy and shortcut link from Game Layers? Original files, saves, shortcuts and backups stay in place."
+                )
+            }
         }
     }
 }
@@ -451,9 +486,15 @@ struct SidebarRow: View {
     let observing: Bool
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: game.isCustom ? "gamecontroller" : "square.stack.3d.up")
-                .frame(width: 19).accessibilityHidden(true)
-            Text(game.title).lineLimit(2).help(game.title + " · " + game.bottle.name)
+            Image(
+                systemName: game.application != nil
+                    ? "macwindow"
+                    : game.bottle.isWine
+                        ? "shippingbox" : game.isCustom ? "gamecontroller" : "square.stack.3d.up"
+            )
+            .frame(width: 19).accessibilityHidden(true)
+            Text(game.title).lineLimit(2).help(
+                game.title + " · " + (game.application == nil ? game.bottle.selectionLabel : game.sourceName))
             Spacer(minLength: 1)
             if game.management.favorite {
                 Image(systemName: "star.fill").foregroundStyle(.orange).font(.caption).accessibilityLabel(

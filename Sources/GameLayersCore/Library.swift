@@ -68,6 +68,7 @@ package struct Entry: Identifiable, Codable, Sendable, Hashable {
     package var title: String
     package var executable: String
     package var bottle: String
+    package var winePrefix: String?
     package init(id: String = UUID().uuidString, title: String, executable: String, bottle: String) {
         self.id = id
         self.title = title
@@ -83,6 +84,10 @@ package struct Settings: Codable, Sendable, Equatable {
     package var bottles = standardBottles.path
     package var backups = support.appending(path: "Backups").path
     package var custom: [Entry] = []
+    package var discoverMacGames: Bool?
+    package var applications: [String]?
+    package var winePrefixes: [String]?
+    package var hiddenApplications: [String]?
     var diagnostics: String?
     var launcherPins: [String]?
     package var bottleRoot: URL { URL(fileURLWithPath: bottles) }
@@ -92,10 +97,22 @@ package struct Settings: Codable, Sendable, Equatable {
         try require(
             version == 1 && bottles.hasPrefix("/") && backups.hasPrefix("/") && backups != "/",
             "Check library locations and format.")
+        for paths in [applications ?? [], winePrefixes ?? []] {
+            try require(
+                Set(paths).count == paths.count
+                    && paths.allSatisfy {
+                        $0.hasPrefix("/") && $0 != "/" && !$0.contains("\0")
+                            && URL(fileURLWithPath: $0).standardizedFileURL.path == $0
+                    }, "Check the linked game locations.")
+        }
+        try require(
+            (applications ?? []).allSatisfy { $0.lowercased().hasSuffix(".app") },
+            "Choose a macOS application.")
         var ids = Set<String>()
         for e in custom {
             try require(
                 e.id.component && ids.insert(e.id).inserted && e.bottle.component
+                    && (e.winePrefix.map { winePrefixes?.contains($0) == true } ?? true)
                     && !e.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && e.executable.hasPrefix("/") && e.executable.lowercased().hasSuffix(".exe"),
                 "A custom game has an invalid path or identifier.")
@@ -141,15 +158,33 @@ package enum Renderer: String, Codable, CaseIterable, Sendable, Identifiable {
 }
 package struct Bottle: Identifiable, Hashable, Sendable {
     package var id: String { root.path }
-    package var name: String { root.lastPathComponent }
+    enum Kind { case crossOver, wine, legacyWine, application }
+    let kind: Kind
+    package var name: String { kind == .application ? "macOS" : root.lastPathComponent }
+    package var isWine: Bool { kind == .wine || kind == .legacyWine }
+    package var linkedPrefix: String? { kind == .wine ? id : nil }
+    var prefixAvailable: Bool { Self.validPrefix(root, legacy: kind == .legacyWine) }
+    package var selectionLabel: String {
+        isWine ? "Wine · " + name + " · " + root.deletingLastPathComponent().lastPathComponent : name
+    }
     package let root: URL
     package let preference: Renderer
     package let rawPreference: String
     package let msync: Bool
     package let highResolution: Bool?
     package let inheritsResolution: Bool
+    init(external root: URL, kind: Kind) {
+        self.root = root
+        self.kind = kind
+        preference = .other
+        rawPreference = ""
+        msync = false
+        highResolution = nil
+        inheritsResolution = false
+    }
     init(root: URL) {
         self.root = root
+        kind = .crossOver
         if let target = try? DisplayTarget.find(.retina, bottle: root),
             let data = try? target.read(), let display = try? DisplayDocument(data, format: .retina),
             case .retina(let flag) = display.value
@@ -180,6 +215,7 @@ package struct Game: Identifiable, Sendable {
     package let renderer: Renderer
     package let evidence: String
     package let display: String
+    package var application: MacGame?
     var steamInstall: URL?
     package var management = GameManagement()
     package var cache: URL?
@@ -190,7 +226,19 @@ package struct Game: Identifiable, Sendable {
     package var launcher: LauncherState?
     package var shaderLog: URL?
     package var shaderEvent: String?
-    package var isCustom: Bool { steamID == nil }
+    package var isCustom: Bool { application == nil && steamID == nil }
+    package var isCrossOver: Bool { bottle.kind == .crossOver }
+    package var hasLaunchTarget: Bool {
+        application != nil || (isCrossOver && management.shortcut != nil)
+    }
+    package var sourceName: String {
+        if let application { return application.isMNG ? "MacNativeGames" : "macOS app" }
+        if bottle.isWine { return steamID == nil ? "Wine" : "Wine · Steam" }
+        return isCustom ? "Custom entry" : "Steam"
+    }
+    package var environmentName: String {
+        isCrossOver ? "CrossOver" : bottle.isWine ? "Wine" : sourceName
+    }
     package var exe: String { executable?.lastPathComponent ?? "Unresolved executable" }
     package var cacheKey: String { steamID ?? id }
 }
@@ -198,7 +246,10 @@ package struct Inventory: Sendable {
     var hasSavedSettings = false
     package var settings = Settings()
     package var bottles: [Bottle] = []
+    package var prefixes: [Bottle] = []
+    package var environments: [Bottle] { bottles + prefixes }
     package var games: [Game] = []
+    package var sourceWarnings: [String] = []
     package var backupsOnline = false
     package var warnings: [String] = []
     package var clientsRunning = false

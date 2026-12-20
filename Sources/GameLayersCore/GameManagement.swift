@@ -69,6 +69,7 @@ package struct GameShortcut: Codable, Equatable, Sendable {
     package var name: String { URL(fileURLWithPath: path).lastPathComponent }
 
     static func inspect(_ app: URL, for game: Game) throws -> Self {
+        try game.requireCrossOver()
         let invalid = Problem("Choose an existing CrossOver game shortcut (.app) for this bottle.")
         let plist = app.appending(path: "Contents/Info.plist")
         let binary = app.appending(path: "Contents/MacOS/Menu Helper")
@@ -238,6 +239,7 @@ extension LibraryService {
         -> GameManagement
     {
         let current = try fresh(game, in: scan())
+        if shortcut != nil { try current.requireCrossOver() }
         if let shortcut, shortcut != game.management.shortcut {
             _ = try shortcut.verified(for: current)
         }
@@ -246,6 +248,12 @@ extension LibraryService {
     }
 
     package func removeEntry(_ game: Game, previous: Settings) throws -> Inventory {
+        if let app = game.application {
+            var settings = previous
+            settings.applications?.removeAll { $0 == app.bundle.path }
+            settings.hiddenApplications = Array(Set((previous.hiddenApplications ?? []) + [game.id])).sorted()
+            return try update(settings, previous: previous)
+        }
         guard game.isCustom, previous.custom.contains(where: { $0.id == game.id }) else {
             throw Problem("Only a custom library entry can be removed.")
         }
@@ -269,6 +277,13 @@ extension LibraryService {
     package func launchTarget(for game: Game) throws -> URL {
         let inventory = try scan()
         let current = try fresh(game, in: inventory)
+        if let app = current.application {
+            try require(
+                current.present && !current.running && app.workFolderAvailable != false,
+                "Check that the app and its work folder are available and the game is closed.")
+            return app.bundle
+        }
+        try current.requireCrossOver()
         guard let shortcut = current.management.shortcut, shortcut == game.management.shortcut else {
             throw Problem("The linked shortcut changed. Refresh your library.")
         }

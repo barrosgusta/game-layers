@@ -292,6 +292,7 @@ extension LibraryService {
 
     private func currentFPSGame(_ selected: Game, _ inventory: Inventory) throws -> Game {
         let game = try fresh(selected, in: inventory)
+        try game.requireCrossOver()
         try require(
             game.management == selected.management && !game.management.unreadable
                 && selected.renderer == game.renderer,

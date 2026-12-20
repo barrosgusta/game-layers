@@ -201,7 +201,9 @@ package actor SessionMonitor {
                 result[game.id] = LiveReport(state: .unavailable)
                 continue
             }
-            var report = LiveRenderer.inspect(executable: exe, processes: entries) { pid in
+            var report = LiveRenderer.inspect(
+                executable: exe, processes: entries, application: game.application != nil
+            ) { pid in
                 if let known = files[pid] { return known }
                 let mapped = paths(pid)
                 files[pid] = .some(mapped)

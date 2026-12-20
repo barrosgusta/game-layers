@@ -18,7 +18,7 @@ struct LibraryToolbar: CustomizableToolbarContent {
         ToolbarItem(id: "game.doctor") {
             Button("Compatibility Doctor…", systemImage: "stethoscope") {
                 if let game = model.game { model.sheet = .doctor(game) }
-            }.disabled(model.game == nil || model.busy).help("Compatibility Doctor (⇧⌘D)")
+            }.disabled(model.game?.isCrossOver != true || model.busy).help("Compatibility Doctor (⇧⌘D)")
         }.visibilityPriority(.high)
         ToolbarItem(id: "game.check") {
             Button("Run Checks", systemImage: "checkmark.circle") {
@@ -63,15 +63,21 @@ struct GameActions: View {
             systemImage: game.management.favorite ? "star.slash" : "star"
         ) { model.favorite(game) }
         .disabled(model.busy || game.management.unreadable)
-        Button("Advanced Configuration…", systemImage: "slider.horizontal.3") { model.sheet = .advanced(game) }
+        if game.isCrossOver {
+            Button("Advanced Configuration…", systemImage: "slider.horizontal.3") {
+                model.sheet = .advanced(game)
+            }
             .disabled(model.busy)
-        Button("Display Settings…", systemImage: "display") { model.sheet = .display(game) }
-            .disabled(model.busy)
-        Button("FPS Control…", systemImage: "gauge.with.dots.needle.50percent") { model.sheet = .fps(game) }
+            Button("Display Settings…", systemImage: "display") { model.sheet = .display(game) }
+                .disabled(model.busy)
+            Button("FPS Control…", systemImage: "gauge.with.dots.needle.50percent") {
+                model.sheet = .fps(game)
+            }
             .disabled(model.busy || game.management.unreadable)
+        }
         Button("Manage Game…", systemImage: "slider.horizontal.3") { model.sheet = .manage(game) }
             .disabled(model.busy || game.management.unreadable)
-        if game.management.shortcut != nil {
+        if game.hasLaunchTarget {
             Button("Launch Game…", systemImage: "play.fill") { model.launching = game }.disabled(
                 !model.canOpen(game))
         }
@@ -79,14 +85,20 @@ struct GameActions: View {
         Button("Advanced Diagnostics…", systemImage: "waveform.path.ecg.rectangle") {
             model.sheet = .diagnostics(game)
         }.disabled(model.busy)
-        Button("Compatibility Profile…", systemImage: "checklist") { model.sheet = .doctor(game, .profile) }
+        if game.isCrossOver {
+            Button("Compatibility Profile…", systemImage: "checklist") {
+                model.sheet = .doctor(game, .profile)
+            }
             .disabled(model.busy)
-        Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
-            .disabled(model.busy)
-        Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
-            .disabled(model.busy)
+            Button("Compatibility Doctor…", systemImage: "stethoscope") { model.sheet = .doctor(game) }
+                .disabled(model.busy)
+            Button("Runtime Manager…", systemImage: "shippingbox") { model.sheet = .runtimes }
+                .disabled(model.busy)
+        }
         Button("Show in Finder", systemImage: "folder") { model.reveal(game.folder) }.disabled(!game.present)
-        Button("Edit Entry…", systemImage: "pencil") { model.sheet = .edit(game) }.disabled(model.busy)
+        if game.application == nil {
+            Button("Edit Entry…", systemImage: "pencil") { model.sheet = .edit(game) }.disabled(model.busy)
+        }
         Button("Copy Executable Path", systemImage: "doc.on.doc") {
             guard let path = game.executable else { return }
             NSPasteboard.general.clearContents()

@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 
 extension LibraryModel {
     func canOpen(_ game: Game) -> Bool {
-        guard !busy, sheet == nil, game.management.shortcut != nil, game.present,
+        guard !busy, sheet == nil, game.hasLaunchTarget, game.present,
+            game.application?.workFolderAvailable != false,
             game.executable != nil, !game.running, activity.running[game.id] == nil
         else { return false }
         if case .matched = report(for: game)?.state { return false }
@@ -40,7 +41,7 @@ extension LibraryModel {
         chooseVisible()
     }
 
-    func openShortcut(_ game: Game) {
+    func openGame(_ game: Game) {
         guard canOpen(game) else { return }
         busy = true
         Task {
@@ -48,10 +49,10 @@ extension LibraryModel {
             do {
                 let url = try await service.launchTarget(for: game)
                 let config = NSWorkspace.OpenConfiguration()
-                config.createsNewApplicationInstance = true
+                config.createsNewApplicationInstance = game.application == nil
                 _ = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
             } catch {
-                message = Message(title: "Couldn’t Open Shortcut", detail: Self.managementError(error))
+                message = Message(title: "Couldn’t Launch Game", detail: Self.managementError(error))
             }
         }
     }
@@ -90,11 +91,13 @@ struct GameControls: View {
             Spacer(minLength: 0)
             Button("Manage Game…", systemImage: "slider.horizontal.3") { model.sheet = .manage(game) }
                 .fixedSize().disabled(model.busy || game.management.unreadable)
-                .help("Edit favorite, banner and launch shortcut")
-            if game.management.shortcut != nil {
+                .help(
+                    game.isCrossOver
+                        ? "Edit favorite, banner and launch shortcut" : "Edit favorite and banner")
+            if game.hasLaunchTarget {
                 Button("Launch…", systemImage: "play.fill") { model.launching = game }
                     .buttonStyle(.borderedProminent).fixedSize().disabled(!model.canOpen(game))
-                    .help("Review and open this game’s shortcut (⌘Return)")
+                    .help("Review and launch (⌘Return)")
             }
         }
     }
@@ -182,26 +185,28 @@ struct ManagementView: View {
                         .font(.callout).foregroundStyle(.secondary).fixedSize(
                             horizontal: false, vertical: true)
                     }
-                    SectionCard(title: "Launch shortcut", symbol: "arrow.up.forward.app") {
-                        if let shortcut {
-                            Label(shortcut.name, systemImage: "app").fontWeight(.medium)
-                        }
-                        HStack {
-                            Button(shortcut == nil ? "Choose Shortcut…" : "Change Shortcut…") {
-                                choosingShortcut = true
-                                choosing = true
-                            }.disabled(!game.present || game.executable == nil)
-                            if shortcut != nil {
-                                Button("Unlink") { self.shortcut = nil }
+                    if game.isCrossOver {
+                        SectionCard(title: "Launch shortcut", symbol: "arrow.up.forward.app") {
+                            if let shortcut {
+                                Label(shortcut.name, systemImage: "app").fontWeight(.medium)
                             }
+                            HStack {
+                                Button(shortcut == nil ? "Choose Shortcut…" : "Change Shortcut…") {
+                                    choosingShortcut = true
+                                    choosing = true
+                                }.disabled(!game.present || game.executable == nil)
+                                if shortcut != nil {
+                                    Button("Unlink") { self.shortcut = nil }
+                                }
+                            }
+                            Text(
+                                !game.present || game.executable == nil
+                                    ? "Reconnect the game and choose an executable to link a shortcut."
+                                    : "Choose this game’s CrossOver .app for the selected bottle. Verify the target yourself. Saving leaves Steam options and the original shortcut untouched."
+                            )
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(
+                                horizontal: false, vertical: true)
                         }
-                        Text(
-                            !game.present || game.executable == nil
-                                ? "Reconnect the game and choose an executable to link a shortcut."
-                                : "Choose this game’s CrossOver .app for the selected bottle. Verify the target yourself. Saving leaves Steam options and the original shortcut untouched."
-                        )
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(
-                            horizontal: false, vertical: true)
                     }
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -5,6 +5,10 @@ package struct LibraryFilters: Hashable, Sendable {
         case all = "All Sources"
         case steam = "Steam"
         case custom = "Custom"
+        case crossOver = "CrossOver"
+        case macOS = "macOS Apps"
+        case macNativeGames = "MacNativeGames"
+        case wine = "Wine"
     }
     package enum Status: String, CaseIterable, Sendable {
         case all = "Any Status"
@@ -41,9 +45,17 @@ package struct LibraryFilters: Hashable, Sendable {
             if backups && game.snapshots.isEmpty { return false }
             if artwork && !game.management.hasArtwork { return false }
             if shortcuts && game.management.shortcut == nil { return false }
-            if let layer, game.renderer != layer { return false }
-            if let bottle, game.bottle.name != bottle { return false }
-            if source != .all && game.isCustom != (source == .custom) { return false }
+            if let layer, game.application != nil || game.renderer != layer { return false }
+            if let bottle, !game.isCrossOver || game.bottle.name != bottle { return false }
+            switch source {
+            case .all: break
+            case .custom: guard game.isCustom else { return false }
+            case .steam: guard game.steamID != nil else { return false }
+            case .crossOver: guard game.isCrossOver else { return false }
+            case .macOS: guard game.application != nil else { return false }
+            case .macNativeGames: guard game.application?.isMNG == true else { return false }
+            case .wine: guard game.bottle.isWine else { return false }
+            }
             switch status {
             case .installed: guard game.present && game.executable != nil else { return false }
             case .offline: guard !game.present else { return false }
@@ -53,7 +65,8 @@ package struct LibraryFilters: Hashable, Sendable {
             }
             guard !words.isEmpty else { return true }
             let haystack = [
-                game.title, game.exe, game.bottle.name, game.renderer.rawValue, game.steamID ?? "",
+                game.title, game.exe, game.bottle.name, game.application == nil ? game.renderer.rawValue : "",
+                game.steamID ?? "", game.sourceName, game.environmentName,
             ]
             .joined(separator: " ")
             return words.allSatisfy { haystack.localizedStandardContains(String($0)) }
