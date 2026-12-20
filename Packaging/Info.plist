@@ -4,9 +4,9 @@
 <key>CFBundleName</key><string>Game Layers</string>
 <key>CFBundleExecutable</key><string>GameLayers</string>
 <key>CFBundleIdentifier</key><string>io.github.barrosgusta.GameLayers</string>
-<key>CFBundleVersion</key><string>14</string>
-<key>CFBundleShortVersionString</key><string>0.13.0</string>
-<key>GameLayersReleaseTag</key><string>v0.13.0-beta.1</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>0.14.0</string>
+<key>GameLayersReleaseTag</key><string>v0.14.0-beta.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>LSMinimumSystemVersion</key><string>27.0</string>

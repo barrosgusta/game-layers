@@ -1,17 +1,18 @@
 # Game Layers
 
-Game Layers is a native macOS app for inspecting Windows games in CrossOver.
-Organize games across bottles and Steam libraries, open linked CrossOver shortcuts, check graphics layers and
+Game Layers brings [Mac games, MacNativeGames apps and Wine prefixes](#expanded-library) together with your CrossOver library. Find a game, check its installation, customize its banner and review local diagnostics.
+
+For CrossOver games, open linked shortcuts, check graphics layers and
 back up shader caches before changing your setup. Use Compatibility Doctor to investigate problems, record play tests and compare your settings with a setup that worked. [Advanced Diagnostics](#advanced-diagnostics) groups crashes and compares builds. Review runtime changes before upgrading CrossOver, set a per-game [FPS target](#fps-control), manage [display settings](#display-management) or review [advanced configuration](#advanced-configuration).
 
 [Roadmap](ROADMAP.md) · [Release checks](RELEASING.md)
 
 ## Download
 
-[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.13.0-beta.1/Game-Layers-macOS-arm64.dmg)
-· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.13.0-beta.1)
+[Download Game Layers for macOS (DMG)](https://github.com/barrosgusta/game-layers/releases/download/v0.14.0-beta.1/Game-Layers-macOS-arm64.dmg)
+· [Release notes](https://github.com/barrosgusta/game-layers/releases/tag/v0.14.0-beta.1)
 
-The **v0.13.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
+The **v0.14.0-beta.1** download requires an Apple silicon Mac with macOS 27 or later.
 Quit Game Layers if it’s open. Open **Game-Layers-macOS-arm64.dmg**, drag **Game Layers** onto **Applications**, then eject the disk image and open the app from Applications.
 
 The beta uses ad hoc signing and has no Apple notarization. If macOS blocks the
@@ -39,6 +40,31 @@ Choose **Game Layers → Check for Updates**. A beta includes beta releases by d
 </picture>
 
 The app checks up to 100 public releases for uploaded Apple silicon disk images or earlier ZIPs. It compares numeric versions and beta numbers. An unavailable feed leaves the result unknown. Updates are manual. Review the notes and system requirements before installing. For CrossOver updates, use [Runtime Manager](#runtime-manager).
+
+## Expanded library
+
+Use **Add Game** (⌘N) to link a **Mac App**, a **Windows Game** or a **Wine Prefix**. Filter by source in the sidebar or choose **Group By → Environment** in the footer. Favorites, banners, installation checks, optional session monitoring and Advanced Diagnostics are available across the library.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/expanded-dark.png">
+  <img src="docs/screenshots/expanded-light.png" width="670" alt="Misty Isles shows its MacNativeGames revision, work folder status, launch button and installation checks.">
+</picture>
+
+### Mac apps and MacNativeGames
+
+Game Layers checks the system and user Applications folders and their immediate Games subfolders for game-category apps and MacNativeGames bundles. Links to the same app appear once. A category can include emulators and wrappers. It does not establish how an app renders. Use **Mac App** for an uncategorized game or an app stored elsewhere.
+
+**Launch** (⌘Return) shows the app location for confirmation. Only open apps you trust. Game Layers rechecks the bundle metadata, executable details and availability of any recognized MacNativeGames work folder before asking macOS to open the app. It leaves builds, work folders and links in place. Session tracking matches the current user’s exact executable path. A launcher that starts a separate process can produce a shorter observation than the play session.
+
+Control-click an app and choose **Hide from Library** to keep it out of the list. Use **Settings → Mac games** to restore automatic results or disable discovery. Link a manually added app again with **Add Game**. Reconnect an external drive and refresh with ⌘R if an app disappears.
+
+### Other Wine environments
+
+Select an existing prefix folder containing drive_c, system.reg and user.reg. Game Layers reads standard Steam installations and mapped libraries there. Choose **Windows Game** and select the environment for a standalone executable. The same Steam ID in separate prefixes gets independent library entries. Previously discovered Wine folders under the configured Bottles location keep their existing Steam entry IDs.
+
+Start the game through its Wine manager. The prefix view shows local graphics clues and any matched libraries from a running game. **Settings → Wine prefixes → Unlink** removes the selected prefix link, its library entries and executable choices. Games, registries and saves stay in place.
+
+Compatibility Doctor, profiles, shortcut links, FPS Control, display and configuration edits, runtime upgrade reviews and shader cache operations remain specific to CrossOver. The compatibility table below covers CrossOver.
 
 ## Compatibility
 
@@ -97,7 +123,7 @@ For **Steam Options**, choose the local profile yourself. The last four digits h
 
 **If Apply is disabled**, check the status above the buttons. It lists the game, clients, CrossOver or Wine processes still running. Closing CrossOver from the Dock can leave Windows apps running. Save your work and close games in all bottles. **Quit CrossOver** is available when a single running CrossOver app is identified for a bottle or DLL edit. Confirm to request a normal quit. Game Layers never force-quits processes.
 
-The editor checks again every two seconds while waiting or reviewing and when you return to the app. Use **Check Again** in the review to recheck immediately. If only the running apps changed, your preview stays in place. If an app rewrote its settings as it closed, review the latest values. You still choose when to apply.
+The editor checks again every two seconds while waiting or reviewing and when you return to the app. Use **Check Again** in the review to recheck immediately. Background checks keep both review buttons steady. A blocker still disables **Apply Changes**, which rechecks the settings and running processes before writing. If only the running apps changed, your preview stays in place. If an app rewrote its settings as it closed, review the latest values. You still choose when to apply.
 
 <img src="docs/screenshots/configuration-waiting-dark.png" width="616" alt="Review Changes showing a Metal HUD edit and a pinned warning with Quit CrossOver and Check Again.">
 
@@ -306,11 +332,11 @@ All screenshots use a fictional game and sample data. The overview above shows t
 
 ## Use
 
-1. Open Game Layers. By default it looks in the current user's CrossOver Bottles folder. Use **Settings** (⌘,) to select a different folder or backup destination.
-2. Browse by graphics layer or bottle, or search for a title, Steam app ID or executable. Press **⌘R** after moving a game or reconnecting a drive.
-3. For standalone games, use **Add Game** (⌘N) and select a bottle and Windows executable. For a Steam game with several executables, use **Edit Entry** to choose the one that renders the game.
-4. Customize the toolbar by Control-clicking it and choosing **Customize Toolbar**. The sidebar groups games by graphics layer, bottle or all games. Widen the window for a two-column layout.
-5. Select **Run Checks** to check installation files. Start games from Steam, CrossOver or a linked game shortcut.
+1. Open Game Layers. By default it checks Applications and the current user’s CrossOver Bottles folder. Use **Settings** (⌘,) to select a different folder or backup destination.
+2. Browse by environment, graphics layer, bottle or prefix, or search for a title, Steam app ID or executable. Press **⌘R** after moving a game or reconnecting a drive.
+3. For standalone games, use **Add Game** (⌘N) and choose a Mac app or a Windows executable and its environment. For a Steam game with several executables, use **Edit Entry** to choose the one that renders the game.
+4. Customize the toolbar by Control-clicking it and choosing **Customize Toolbar**. Use the footer to group the sidebar or show all games together. Widen the window for a two-column layout.
+5. Select **Run Checks** to check installation files. Launch a Mac app or linked CrossOver shortcut after confirmation. Open other games in their usual launcher.
 
 ## Shader cache backups
 
@@ -335,6 +361,8 @@ open "dist/Game Layers.app"
 The build script compiles the layered icon with the Xcode asset compiler and checks the linked SDK and deployment target in the signed executable. It targets the build Mac's architecture and creates a locally signed bundle. Specify a new output directory for a second build. The default build has no third-party package or Python dependency. Only Advanced Configuration can write supported Steam flags in the public build.
 
 ## Privacy and distribution
+
+Library.json stores manually selected app and Wine prefix locations, discovery preferences and hashed identifiers for hidden apps. These stay local. Hiding an app keeps its favorites and artwork. Automatic discovery reads app metadata without launching apps. Exported reports exclude app and prefix paths, MacNativeGames revisions and original bundle metadata.
 
 The **Game Management** folder beside Library.json holds per-entry favorites, FPS targets and launch fingerprints, custom banner copies, the local path of any chosen shortcut and verification fingerprints. The app reads the shortcut’s metadata locally and stores no raw launcher command. Diagnostic exports omit game management preferences. Removing a custom library entry also clears its local banner copy, favorite, FPS preference and shortcut link. The original files stay in place.
 

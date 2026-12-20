@@ -2,7 +2,7 @@
 
 ## Architecture
 
-The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes and correlates Steam, EA and Wine evidence. RuntimeInspector runs on a separate actor. Its file mapping and installed version results are informational and never select a cache destination or change launcher settings.
+The SwiftUI executable owns an observable, main-actor library model. The GameLayersCore library handles file I/O through LibraryService, an actor. Discovery reads macOS app metadata, Steam manifests and custom entries. LayerAdapter selects a likely renderer based on local evidence. A renderer can support inspection without enabling cache writes. CacheStore handles snapshot verification and recovery. History isolates game exits from launcher processes and correlates Steam, EA and Wine evidence. RuntimeInspector runs on a separate actor. Its file mapping and installed version results are informational and never select a cache destination or change launcher settings.
 
 SessionMonitor shares one process sample across the library and stores only finished observations. The settings file remains separate. Test background capture with a disposable profile and the library window closed. Confirm the recorded layers and versions after restarting. Check that ambiguous exits stay unknown, older snapshots require review and incompatible snapshots cannot be restored. Preview the exported Markdown with custom titles, paths and invalid build strings in the input.
 
@@ -31,6 +31,12 @@ Compare two fixture apps with the same CrossOver build and different framework b
 Use a disposable library with a repeated Steam ID across two bottles, a custom game and an offline entry. Check favorites after reopening, multi-word search, combined filters and the empty state. Toggle Favorites on and off in a narrow window and check the sidebar and inspector for overlapping controls. Preview, cancel, replace and reset a sample banner. Verify the source image remains untouched and the saved copy omits source metadata.
 
 Use a harmless test app with the CrossOver shortcut layout for the launch handoff. Check the explicit confirmation, cancellation, running app identity, wrong bottle, unavailable game, changed executable and unlink. Verify the original shortcut and Steam files remain unchanged. Removing a disposable custom entry should only remove its library entry and management data. Keep fixture apps, original artwork, private names and local preferences out of the release.
+
+## Verify the expanded library
+
+Use synthetic game apps, a MacNativeGames-style bundle, links to the same target and two Wine prefixes with the same name and Steam ID. Confirm the source filters, environment grouping, offline states and artwork. Hide and restore an app. Unlink a disposable prefix and verify its original registry and game files. Confirm that Wine entries never receive CrossOver edits, managed launchers or shader writes. Verify existing IDs after upgrading an older library.
+
+Launch only a trusted disposable app for the handoff check. Compare the running process with the exact reviewed target, reject a second launch and confirm idle after normal exit. Replace a link or executable during review and verify the stale launch is rejected. Check app reports for private titles, paths and revisions. Exercise slow background checks on a ready configuration review and confirm that the buttons stay enabled until a blocker appears.
 
 ## Verify advanced diagnostics
 
