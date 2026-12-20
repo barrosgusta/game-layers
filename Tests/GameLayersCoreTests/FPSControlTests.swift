@@ -236,3 +236,80 @@ extension Fixture {
     #expect(FPSReview.inspect(game, applications: [f.app], processes: []).unavailable != nil)
     #expect(FPSReview.windowsPath(f.base.appending(path: "outside.exe"), bottle: f.bottle) == nil)
 }
+
+@Test func fpsDistinguishesRunningClientsFromSettingsAndNotes() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    for (processes, expected) in [
+        (["steam.exe"], FPSBlocker.steam),
+        (["eadesktop.exe"], .ea),
+        (["easteamlauncher.exe", "steam.exe"], .bothClients),
+        (["game.exe", "steam.exe"], .game),
+        (["rtss.exe", "steam.exe"], .limiter),
+    ] {
+        let review = try f.review(Set(processes))
+        #expect(review.blocker == expected)
+        #expect(expected.isRunning)
+    }
+    #expect(try f.review(["steam_osx", "steamwebhelper.exe"]).blocker == nil)
+    #expect(try f.review(["steam.exe"]).blocked?.contains("EA") == false)
+    #expect(try f.review(["ealauncher.exe"]).blocked?.contains("Steam") == false)
+    #expect(FPSBlocker.running(exe: "game.exe", steam: false, processes: ["steam.exe"]) == nil)
+    try f.write(f.config, #""D3DM_MAX_FPS" = "60""#)
+    let blocked = try f.review(["steam.exe"])
+    #expect(blocked.blocker == .bottle)
+    #expect(blocked.blocker?.isRunning == false)
+}
+
+@Test func fpsNextStepSeparatesSavingFromLaunching() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    let ready = try f.review()
+    let blocked = try f.review(["steam.exe"])
+    var draft = FPSDraft(saved: nil)
+    draft.reconcile(ready)
+    #expect(draft.step(in: blocked, saved: nil) == .off)
+    draft.choice = 30
+    #expect(draft.step(in: blocked, saved: nil) == .save)
+    let saved = try #require(draft.profile(in: ready))
+    #expect(draft.step(in: blocked, saved: saved) == .blocked(.steam))
+    #expect(draft.step(in: ready, saved: saved, observed: true) == .blocked(.game))
+    var notes = ready
+    notes.warnings = ["VSync is enabled"]
+    #expect(draft.step(in: notes, saved: saved) == .launch)
+    draft.choice = -1
+    draft.custom = "9"
+    #expect(draft.step(in: ready, saved: saved) == .invalid)
+    draft.custom = "75"
+    #expect(draft.step(in: ready, saved: saved) == .save)
+    draft.choice = 0
+    #expect(draft.step(in: blocked, saved: saved) == .turnOff)
+    var unavailable = FPSReview()
+    unavailable.unavailable = "Missing runtime"
+    #expect(draft.step(in: unavailable, saved: saved) == .turnOff)
+    draft.choice = 30
+    #expect(draft.step(in: unavailable, saved: saved) == .unavailable)
+}
+
+@Test func fpsRefreshKeepsAnUnsavedRuntimeAndCustomLimit() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    try f.write(f.config, #""CX_GRAPHICS_BACKEND" = "auto""#)
+    let review = try f.review()
+    let saved = try #require(review.routes.first?.profile(60))
+    let other = try #require(review.routes.last)
+    var draft = FPSDraft(saved: saved)
+    draft.reconcile(review)
+    #expect(draft.step(in: review, saved: saved) == .launch)
+    draft.routeID = other.id
+    draft.choice = -1
+    draft.custom = "72"
+    draft.reconcile(try f.review(["steam.exe"]))
+    #expect(draft.routeID == other.id && draft.custom == "72")
+    #expect(draft.step(in: review, saved: saved) == .save)
+    var changed = review
+    changed.routes.removeLast()
+    draft.reconcile(changed)
+    #expect(draft.step(in: changed, saved: saved) == .chooseRuntime)
+    #expect(draft.custom == "72")
+}

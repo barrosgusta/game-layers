@@ -48,39 +48,32 @@ struct FPSControlView: View {
     @State private var game: Game
     let model: LibraryModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @State private var review: FPSReview?
-    @State private var routeID = ""
-    @State private var choice: Int
-    @State private var custom: String
-    @State private var lowLatency: Bool
+    @State private var draft: FPSDraft
+    @State private var details = false
     @State private var working = false
     @State private var confirm = false
     @State private var failure: String?
+    @State private var checkToken: UUID?
+    @State private var checked: Date?
+    @FocusState private var editingLimit: Bool
 
     init(game: Game, model: LibraryModel) {
         _game = State(initialValue: game)
         self.model = model
-        let fps = game.management.fps?.limit ?? 0
-        _choice = State(initialValue: fps == 0 || FPSProfile.presets.contains(fps) ? fps : -1)
-        _custom = State(initialValue: fps > 0 ? String(fps) : "")
-        _lowLatency = State(initialValue: game.management.fps?.lowLatency == true)
+        _draft = State(initialValue: FPSDraft(saved: game.management.fps))
     }
 
-    private var route: FPSRoute? { review?.routes.first { $0.id == routeID } }
-    private var limit: Int? { choice == -1 ? FPSProfile.parse(custom) : choice > 0 ? choice : nil }
-    private var profile: FPSProfile? {
-        guard let route, let limit else { return nil }
-        return route.profile(limit, lowLatency: route.supportsLatency && lowLatency)
-    }
-    private var canSave: Bool {
-        (choice == 0 || profile != nil) && profile != game.management.fps && review != nil
-    }
+    private var saved: FPSProfile? { game.management.fps }
+    private var route: FPSRoute? { review?.routes.first { $0.id == draft.routeID } }
+    private var profile: FPSProfile? { review.flatMap { draft.profile(in: $0) } }
     private var observed: Bool {
         if let report = model.report(for: game), case .matched = report.state { return true }
         return model.activity.running[game.id] != nil
     }
-    private var canLaunch: Bool {
-        profile != nil && profile == game.management.fps && review?.blocked == nil && !model.busy && !observed
+    private var step: FPSDraft.Step? {
+        review.map { draft.step(in: $0, saved: saved, observed: observed) }
     }
     private var destination: String {
         if let id = game.steamID { return "Steam · App ID " + id }
@@ -89,125 +82,60 @@ struct FPSControlView: View {
     private var sessionNote: String {
         if game.steamID != nil {
             return
-                "Other games started by this Steam or EA session may inherit the limit. Quit both clients before switching games or returning to normal launches."
+                "Other games may inherit the limit. Exit Steam and any running EA client before switching games."
         }
         return
-            "Starts the selected executable directly in CrossOver. Shortcut arguments and custom launchers are skipped. Use only for standalone games."
+            "Starts the executable directly in CrossOver. Shortcut arguments and custom launchers are skipped."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            GuideHeading(
-                title: "FPS Control", subtitle: game.title + " · " + game.bottle.name,
-                symbol: "gauge.with.dots.needle.50percent"
-            )
-            .lineLimit(2)
-            VStack(alignment: .leading, spacing: 12) {
-                Picker("Frame rate", selection: $choice) {
-                    Text("Off").tag(0)
-                    ForEach(FPSProfile.presets, id: \.self) { Text(String($0)).tag($0) }
-                    Text("Custom").tag(-1)
-                }.pickerStyle(.segmented).accessibilityLabel("Frame rate in FPS")
-                if choice == -1 {
-                    HStack {
-                        TextField("FPS", text: $custom).frame(width: 82).accessibilityLabel("Custom FPS")
-                        Text("10–360 FPS · Whole numbers only")
-                            .foregroundStyle(limit == nil ? Color.orange : Color.secondary)
-                    }
+            HStack(spacing: 10) {
+                GuideHeading(
+                    title: "FPS Control", subtitle: game.title + " · " + game.bottle.name,
+                    symbol: "gauge.with.dots.needle.50percent"
+                ).lineLimit(2)
+                Spacer(minLength: 0)
+                if let saved {
+                    Label("Saved · \(saved.limit) FPS", systemImage: "checkmark.circle")
+                        .font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                        .fixedSize().help("Saved target for this installation. Actual FPS is not measured.")
                 }
-                if let review {
-                    if !review.routes.isEmpty {
-                        if review.routes.count > 1 {
-                            Picker("Launch with", selection: $routeID) {
-                                Text("Choose a runtime").tag("")
-                                ForEach(review.routes) { item in
-                                    Text(item.name + " · " + item.layer.rawValue).tag(item.id)
-                                        .help(item.applicationPath)
-                                }
-                            }
-                        }
-                        if let route {
-                            HStack {
-                                Label(route.layer.rawValue, systemImage: "square.3.layers.3d")
-                                    .fontWeight(.medium)
-                                Spacer()
-                                Text(route.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(
-                                    .middle
-                                ).help(route.applicationPath)
-                            }
-                            if choice != 0 && route.supportsLatency {
-                                Toggle("Low latency · Request one queued frame", isOn: $lowLatency)
-                                    .help("Leave off for the layer’s default queue depth.")
-                            }
-                        }
-                    }
-                    if let reason = review.unavailable {
-                        Label(reason, systemImage: "info.circle")
-                    } else if choice == 0 {
-                        Text(
-                            "Off removes this saved request. Your existing game and bottle settings stay in place."
-                        )
-                        .font(.callout).foregroundStyle(.secondary)
-                    } else if let limit, let route {
-                        Divider()
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("\(limit) FPS").font(.title2.bold()).monospacedDigit()
-                            Spacer()
-                            Text(String(format: "%.2f ms per frame", 1000.0 / Double(limit)))
-                                .monospacedDigit().foregroundStyle(.secondary)
-                        }.accessibilityElement(children: .combine)
-                        if let setting = profile?.setting {
-                            Text(setting).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                        }
-                        Text(
-                            route.layer == .dxmt || route.layer == .d3dMetal
-                                ? "Experimental. Timing can vary with VSync and display refresh. Actual FPS is unverified."
-                                : "Requested target only. The app doesn’t measure the resulting frame rate."
-                        )
-                        .font(.callout).foregroundStyle(.secondary)
-                    }
-                } else if failure == nil {
-                    ProgressView("Checking the installation…").controlSize(.small)
-                }
-            }.padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
-            if let review, review.unavailable == nil {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(destination).font(.headline)
-                        Text(sessionNote).foregroundStyle(.secondary)
-                        if let saved = game.management.fps,
-                            !review.routes.contains(where: { $0.id == saved.route })
-                        {
-                            notice(
-                                "The saved configuration changed. Review and save it again, or turn it off.")
-                        }
-                        if let message = review.blocked {
-                            notice(message)
-                        } else if observed {
-                            notice("Game still detected. Quit the game and refresh.")
-                        }
-                        ForEach(review.warnings, id: \.self) { notice($0) }
-                    }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(
-                    height: review.warnings.isEmpty && review.blocked == nil && !observed
-                        && game.management.fps?.route == routeID ? 90 : 146)
+            }
+            editor
+            if let review, draft.choice != 0, review.unavailable == nil {
+                disclosure(review)
             }
             if let failure {
-                Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                status(
+                    "Couldn’t complete the request", failure, icon: "exclamationmark.triangle.fill",
+                    color: .red)
+            } else if let step, let review {
+                guidance(step, in: review)
+            } else {
+                ProgressView("Checking the installation…").controlSize(.small)
             }
-            HStack {
-                Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
-                Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(choice == 0 ? "Turn Off" : "Save Limit") { save() }
-                    .disabled(!canSave || model.busy)
-                Button("Launch with Limit…") { confirm = true }.disabled(!canLaunch)
-                    .buttonStyle(.borderedProminent)
-            }
+            Divider()
+            controls
         }
         .padding(24).frame(width: 555).disabled(working)
         .interactiveDismissDisabled(working)
-        .task { await refresh() }
+        .task {
+            await refresh()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                await refresh(processesOnly: true)
+            }
+        }
+        .onChange(of: phase) { _, current in
+            if current == .active { Task { await refresh(processesOnly: true) } }
+        }
+        .task(id: checked) {
+            guard checked != nil else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            checked = nil
+        }
+        .onChange(of: draft.choice) { _, value in editingLimit = value == -1 }
         .alert("Launch with this FPS limit?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) {}
             Button("Launch") { launch() }
@@ -220,42 +148,213 @@ struct FPSControlView: View {
         }
     }
 
-    private func notice(_ text: String) -> some View {
-        Label {
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Target FPS").font(.headline)
+                Spacer()
+                if let limit = draft.limit {
+                    Text(String(format: "%.2f ms per frame", 1000.0 / Double(limit)))
+                        .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            Picker("Target FPS", selection: $draft.choice) {
+                Text("Off").tag(0)
+                ForEach(FPSProfile.presets, id: \.self) { Text(String($0)).tag($0) }
+                Text("Custom").tag(-1)
+            }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Frame rate in FPS")
+            if draft.choice == -1 {
+                HStack {
+                    TextField("FPS", text: $draft.custom).frame(width: 82)
+                        .focused($editingLimit).accessibilityLabel("Custom FPS")
+                    Text("10–360 FPS · Whole numbers only").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if let review, draft.choice != 0, !review.routes.isEmpty {
+                Divider()
+                if review.routes.count > 1 {
+                    Picker("Launch with", selection: $draft.routeID) {
+                        Text("Choose a runtime").tag("")
+                        ForEach(review.routes) { item in
+                            Text(item.name + " · " + item.layer.rawValue).tag(item.id)
+                                .help(item.applicationPath)
+                        }
+                    }
+                } else if let route {
+                    HStack {
+                        Label(route.layer.rawValue, systemImage: "square.3.layers.3d").fontWeight(.medium)
+                        Spacer()
+                        Text(route.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            .help(route.applicationPath)
+                    }
+                }
+                if route?.supportsLatency == true {
+                    Toggle("Low latency · Request one queued frame", isOn: $draft.lowLatency)
+                        .help("Leave off for the layer’s default queue depth.")
+                }
+            }
+        }.padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func disclosure(_ review: FPSReview) -> some View {
+        DisclosureGroup(isExpanded: $details) {
+            let content = VStack(alignment: .leading, spacing: 7) {
+                Text(destination).fontWeight(.medium)
+                if let setting = profile?.setting {
+                    Text(setting).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                }
+                ForEach(review.warnings, id: \.self) { message in
+                    Label(message, systemImage: "info.circle")
+                }
+                if let route {
+                    Text(
+                        route.layer == .dxmt || route.layer == .d3dMetal
+                            ? "Experimental limit. Timing depends on VSync and display refresh. Actual FPS is unverified."
+                            : "Game Layers requests the target but doesn’t measure FPS.")
+                }
+            }.font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }.frame(maxHeight: 148)
+        } label: {
+            HStack {
+                Text("Launch details").fontWeight(.medium)
+                Spacer()
+                if !review.warnings.isEmpty {
+                    Text(review.warnings.count == 1 ? "1 note" : "\(review.warnings.count) notes")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }.contentShape(Rectangle())
         }
     }
 
-    private func refresh() async {
-        working = true
-        defer { working = false }
-        failure = nil
-        do {
-            let state = try await model.service.fpsReview(game)
-            if let saved = game.management.fps, state.routes.contains(where: { $0.id == saved.route }) {
-                routeID = saved.route
-            } else if !state.routes.contains(where: { $0.id == routeID }) {
-                routeID = state.routes.count == 1 ? state.routes[0].id : ""
+    @ViewBuilder private func guidance(_ step: FPSDraft.Step, in review: FPSReview) -> some View {
+        switch step {
+        case .off:
+            if let issue = review.unavailable {
+                status("FPS Control unavailable", issue, icon: "info.circle", color: .orange)
+            } else {
+                status("No limit saved", "Choose a target to use when launching from FPS Control.")
             }
-            review = state
+        case .turnOff:
+            status(
+                "Remove the saved limit",
+                "Game and bottle settings stay unchanged. A running session keeps its current limit.")
+        case .invalid:
+            status(
+                "Enter a whole number from 10 to 360", "Choose a preset or enter a valid custom target.",
+                icon: "exclamationmark.circle", color: .orange)
+        case .chooseRuntime:
+            status("Choose a runtime", "Select the CrossOver app and graphics layer for this launch.")
+        case .unavailable:
+            status(
+                "FPS Control unavailable", review.unavailable ?? "", icon: "exclamationmark.triangle",
+                color: .orange)
+        case .save:
+            let stale = saved.map { original in !review.routes.contains { $0.id == original.route } } ?? false
+            let title = stale ? "Review the new configuration" : "Save the new target"
+            let hint =
+                review.blocker.map { "You can save now. \($0.title)." }
+                ?? "Saving updates this game’s preference. You’ll confirm the launch separately."
+            status(title, hint, icon: "square.and.arrow.down")
+        case .blocked(let blocker):
+            status(blocker.title, blocker.guidance, icon: "pause.circle.fill", color: .orange)
+        case .launch:
+            status("Ready to launch", sessionNote, icon: "checkmark.circle.fill", color: .green)
+        }
+    }
+
+    private func status(
+        _ title: String, _ text: String, icon: String = "info.circle", color: Color = .accentColor
+    ) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).font(.title3).foregroundStyle(color).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fontWeight(.semibold)
+                Text(text).font(.callout).foregroundStyle(.secondary)
+            }.fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityElement(children: .combine)
+    }
+
+    private var launchButton: some View {
+        Button("Launch with Limit…", systemImage: step == .launch ? "play.fill" : "lock.fill") {
+            confirm = true
+        }.disabled(step != .launch || model.busy || failure != nil)
+    }
+
+    private var controls: some View {
+        HStack {
+            Button("Check Again", systemImage: "arrow.clockwise") { Task { await refresh(manual: true) } }
+                .help("Recheck running apps and settings without discarding your edits")
+            if let checked {
+                Text("Checked \(checked.formatted(date: .omitted, time: .standard))").monospacedDigit()
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if case .blocked(let reason) = step, reason.isRunning {
+                Text("Checking automatically").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            switch step {
+            case .turnOff, .save:
+                Button(step == .turnOff ? "Turn Off" : "Save Limit") { save() }
+                    .keyboardShortcut("s", modifiers: .command)
+                    .buttonStyle(.borderedProminent).disabled(model.busy || failure != nil)
+            case .launch:
+                launchButton.buttonStyle(.borderedProminent)
+            case .blocked:
+                launchButton
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    // A background check leaves controls enabled and preserves valid edits. A manual
+    // refresh, save or launch supersedes older checks, including ones already in flight.
+    private func refresh(processesOnly: Bool = false, manual: Bool = false) async {
+        guard !working, !confirm else { return }
+        if processesOnly {
+            guard checkToken == nil, draft.choice != 0, let review, review.unavailable == nil,
+                review.blocker?.isRunning != false, failure == nil
+            else { return }
+        }
+        let token = UUID()
+        checkToken = token
+        defer { if checkToken == token { checkToken = nil } }
+        do {
+            if processesOnly {
+                let blocker = try await model.service.fpsRunningBlocker(game)
+                guard !Task.isCancelled, token == checkToken, !confirm, blocker != review?.blocker else {
+                    return
+                }
+            }
+            let state = try await model.service.fpsReview(game)
+            guard !Task.isCancelled, token == checkToken, !confirm else { return }
+            if state != review {
+                draft.reconcile(state)
+                review = state
+            }
+            failure = nil
+            checked = manual ? Date() : nil
         } catch {
+            guard !Task.isCancelled, token == checkToken, !confirm else { return }
             review = nil
             failure = LibraryModel.managementError(error)
         }
     }
 
     private func save() {
-        guard canSave, !model.busy else { return }
+        guard step == .save || step == .turnOff, !working, !model.busy else { return }
         let value = profile
+        checkToken = nil
         working = true
         model.busy = true
         Task {
-            defer {
-                working = false
-                model.busy = false
-            }
             do {
                 let updated = try await model.service.saveFPS(value, for: game)
                 if let i = model.inventory.games.firstIndex(where: { $0.id == game.id }) {
@@ -263,13 +362,20 @@ struct FPSControlView: View {
                 }
                 model.lastLimitedLaunch = nil
                 game.management = updated
+                working = false
+                model.busy = false
                 if value == nil { dismiss() } else { await refresh() }
-            } catch { failure = LibraryModel.managementError(error) }
+            } catch {
+                failure = LibraryModel.managementError(error)
+                working = false
+                model.busy = false
+            }
         }
     }
 
     private func launch() {
-        guard canLaunch, let review, let profile else { return }
+        guard step == .launch, !working, !model.busy, let review, let profile else { return }
+        checkToken = nil
         working = true
         model.busy = true
         Task {

@@ -178,9 +178,10 @@ Select a game and open **Performance → FPS Control** or press **⇧⌘L**. Gam
 </picture>
 
 1. Choose **30**, **40**, **45**, **60**, **90**, **120** or **Custom** for an integer from 10 to 360 FPS. Review the CrossOver app and graphics layer. Selecting a layer here only chooses which limit to request.
-2. Choose **Save Limit**. This stores a preference for this installation. Ordinary shortcuts and launches outside Game Layers skip the request.
-3. Quit the game and any other limiter. For Steam games, quit Windows Steam and EA, then click **Refresh**. Check the active account, existing launch options and warnings. Choose **Launch with Limit** and confirm the app, bottle and target.
-4. After play, quit the game and its clients. Choose **Off → Turn Off** to remove the saved preference. This leaves the game’s own limits intact.
+2. Choose **Save Limit** to store a new target for this installation. The header shows the saved target. You can save while the game or a client is running. Ordinary shortcuts and launches outside Game Layers skip the request.
+3. Follow the instruction above the buttons. If Windows Steam is running, choose **Steam → Exit** in that client. FPS Control checks running apps automatically. **Check Again** also rereads the configuration and keeps valid edits.
+4. Expand **Launch details** for the exact request and notes about account selection, launch options or VSync. When ready, choose **Launch with Limit** and confirm the app, bottle and target.
+5. After play, quit the game and its clients. Choose **Off → Turn Off** to remove the saved preference. This leaves the game’s own limits intact.
 
 **Steam games** start through the bottle’s Steam client with the selected app ID. Other games started by the same Steam or EA session may inherit the request. Quit both clients before switching games, changing the limit or returning to normal launches. A custom launcher can discard the setting. **Standalone entries** start the selected Windows executable directly, skipping shortcut arguments and custom launchers. Use this only when the executable supports direct launch. Choose only runtimes and games you trust.
 

@@ -79,6 +79,8 @@ Use an isolated Wine bottle for HiDPI. Check the scope warning and the running-s
 
 ## Verify FPS Control
 
+Test Windows Steam and EA individually and together. Confirm that only detected clients are named. Save a target while blocked. In a disposable session, quit the blocking app and verify that the launch action unlocks automatically without launching anything. Check that periodic checks keep buttons steady and manual checks preserve the custom target and selected runtime. Confirm the action, guidance and saved target stay visible with Launch details expanded.
+
 Use a disposable CrossOver bottle and a synthetic rendering executable. Choose a target with ⇧⌘L, save, rescan and confirm the same layer, runtime and limit are selected. Verify that the executable receives the expected setting only on an explicitly confirmed limited launch. Check queued frame settings separately on a compatible build. Record target delivery and observed presentation timing separately. Clear the preference and compare the game files, bottle configuration, shortcut and Steam options before and after.
 
 Exercise an unknown runtime, unavailable drive, changed binary, stale preference, unreadable record, conflicting limiter and multiple Steam profiles. Use a test launcher that spawns a child process to check environment inheritance. Review both appearances and the warning about quitting clients before switching games. Keep test executables, personal profiles and timing logs outside the repository. A synthetic check cannot establish an in-game result.

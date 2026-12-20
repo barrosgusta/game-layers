@@ -282,7 +282,10 @@ enum Processes {
         try require(!entries.isEmpty, "Could not read process names.")
         return entries
     }
+    static func eaRunning(_ names: Set<String>) -> Bool {
+        !names.isDisjoint(with: ["eadesktop.exe", "easteamlauncher.exe", "ealauncher.exe"])
+    }
     static func busy(_ names: Set<String>) -> Bool {
-        !names.isDisjoint(with: ["steam.exe", "eadesktop.exe", "easteamlauncher.exe", "ealauncher.exe"])
+        names.contains("steam.exe") || eaRunning(names)
     }
 }

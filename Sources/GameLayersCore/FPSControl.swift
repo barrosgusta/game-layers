@@ -78,7 +78,8 @@ package struct FPSRoute: Sendable, Equatable, Identifiable {
 package struct FPSReview: Sendable, Equatable {
     package var routes: [FPSRoute] = []
     package var warnings: [String] = []
-    package var blocked: String?
+    package var blocker: FPSBlocker?
+    package var blocked: String? { blocker.map { $0.title + ". " + $0.guidance } }
     package var unavailable: String?
 
     static func containsControl(_ text: String) -> Bool {
@@ -169,18 +170,14 @@ package struct FPSReview: Sendable, Equatable {
             return result
         }
         let steam = game.steam.flatMap { url in game.steamID.map { SteamEvidence.read(url, app: $0) } }
-        if game.running || processes.contains(game.exe.lowercased()) {
-            result.blocked = "Quit the game before starting a limited session."
-        } else if !processes.isDisjoint(with: [
-            "framepacer.exe", "framepacer", "rtss.exe", "dynamicfpslimiter.exe",
-        ]) {
-            result.blocked = "Quit the other frame limiter before launching."
-        } else if game.steamID != nil && Processes.busy(processes) {
-            result.blocked = "Quit Steam and EA first. An open client can ignore the new limit."
-        }
+        result.blocker =
+            game.running
+            ? .game
+            : FPSBlocker.running(
+                exe: game.exe, steam: game.steamID != nil, processes: processes)
         if steam?.incomplete == true || (steam?.profiles ?? 0) > 1 {
             result.warnings.append(
-                "Steam account selection is uncertain. Check the active account and its launch options.")
+                "Check which Steam account is active and review its launch options.")
         }
         if (steam?.configured ?? 0) > 0 {
             result.warnings.append(
@@ -202,15 +199,16 @@ package struct FPSReview: Sendable, Equatable {
                 "FusionFix may already limit gameplay, cutscenes or loading. Check its in-game preset first.")
         }
         if game.display.contains("VSync on") {
-            result.warnings.append("VSync is enabled and may affect the resulting cadence.")
+            result.warnings.append("VSync is on and can affect frame timing.")
         }
         let bottleLimit = config.split(whereSeparator: \.isNewline).contains { line in
             let value = line.trimmingCharacters(in: .whitespaces)
             return !value.hasPrefix("#") && !value.hasPrefix(";") && containsControl(value)
         }
-        if bottleLimit || steam?.limiter == true {
-            result.blocked =
-                "A bottle or Steam setting may already control frame pacing. Review it before starting a limited session."
+        if bottleLimit {
+            result.blocker = steam?.limiter == true ? .bothSettings : .bottle
+        } else if steam?.limiter == true {
+            result.blocker = .steamOptions
         }
         let layers: [Renderer]
         switch game.renderer {
@@ -298,6 +296,11 @@ extension LibraryService {
                 && selected.renderer == game.renderer,
             "The game changed. Refresh and review its FPS settings.")
         return game
+    }
+
+    // Most checks need only process names. Re-read the full route when a client exits.
+    package func fpsRunningBlocker(_ game: Game) throws -> FPSBlocker? {
+        FPSBlocker.running(exe: game.exe, steam: game.steamID != nil, processes: try Processes.current())
     }
 
     package func fpsReview(_ game: Game) throws -> FPSReview {
