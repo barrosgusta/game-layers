@@ -313,3 +313,119 @@ extension Fixture {
     #expect(draft.step(in: changed, saved: saved) == .chooseRuntime)
     #expect(draft.custom == "72")
 }
+
+@Test func quitOnlyIdentifiesTheExactClientInsideTheSelectedBottle() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    let game = try f.one()
+    let ea = f.bottle.appending(
+        path: "drive_c/Program Files/Electronic Arts/EA Desktop/13.1-8/EA Desktop/EADesktop.exe")
+    try f.write(ea, "fixture")
+    let foreign = f.base.appending(path: "Elsewhere/steam.exe")
+    try f.write(foreign, "fixture")
+    let entries = [
+        #"501 31 C:\Program Files (x86)\Steam\steam.exe"#,
+        #"501 32 C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EADesktop.exe"#,
+        #"501 33 C:\Apps\Other\Steam.exe"#,
+        #"503 34 C:\Steam\steam.exe"#,
+        #"501 35 C:\EA\EASteamLauncher.exe"#,
+        #"501 36 /Applications/Steam.app/Contents/MacOS/steam_osx"#,
+    ].compactMap { ProcessEntry($0[...]) }
+    func find(_ blocker: FPSBlocker, _ paths: [Int32: Set<String>], stamp: UInt64 = 4) -> [FPSQuitTarget] {
+        FPSQuitTarget.resolve(
+            game: game, blocker: blocker, entries: entries, user: 501,
+            mappings: { paths[$0] }, started: { _ in stamp })
+    }
+    let paths: [Int32: Set<String>] = [
+        31: [f.client.path], 32: [ea.path], 33: [foreign.path], 34: [f.client.path], 35: [ea.path],
+        36: [f.client.path],
+    ]
+    let both = find(.bothClients, paths)
+    try #require(both.count == 2)
+    #expect(both.map(\.client) == [.steam, .ea])
+    #expect(both.map(\.pid) == [31, 32])
+    #expect(find(.steam, paths) == [both[0]])
+    #expect(find(.ea, paths) == [both[1]])
+    #expect(find(.bothClients, paths, stamp: 5) != both)
+    let temp = try #require(LaunchEnvironment.userDirectory).canonical
+    let loader = temp.appending(path: "winetemp-12345-33568-1784107244-0/steam.exe")
+    var withLoader = paths
+    withLoader[31] = [f.client.path, loader.path]
+    #expect(find(.bothClients, withLoader) == both)
+    if loader.path.hasPrefix("/var/") {
+        withLoader[31] = [f.client.path, "/private" + loader.path]
+        #expect(find(.bothClients, withLoader) == both)
+    }
+    withLoader[31] = [loader.path]
+    #expect(find(.steam, withLoader).isEmpty)
+    withLoader[31] = [f.client.path, foreign.path]
+    #expect(find(.steam, withLoader).isEmpty)
+    #expect(find(.bothClients, [31: [foreign.path], 32: [f.client.path]]).isEmpty)
+    #expect(find(.steam, [31: [f.client.path], 33: [f.client.path]]).isEmpty)
+    #expect(find(.bothClients, [:]).isEmpty)
+    #expect(find(.ea, [32: [f.folder.appending(path: "EADesktop.exe").path]]).isEmpty)
+    for block in [FPSBlocker.game, .limiter, .bottle, .steamOptions, .bothSettings] {
+        #expect(find(block, paths).isEmpty)
+    }
+}
+
+@Test func clientQuitRejectsLinksAndChangedIdentity() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    let game = try f.one()
+    let entry = try #require(ProcessEntry(#"501 22 C:\Steam\steam.exe"#))
+    let ea = f.bottle.appending(
+        path: "drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe")
+    try f.write(ea, "example")
+    #expect(FPSClient.ea.matches(ea, game: game))
+    let other = f.base.appending(path: "foreign/steam.exe")
+    try f.write(other, "other")
+    var calls: UInt64 = 0
+    let changed = FPSQuitTarget.resolve(
+        game: game, blocker: .steam, entries: [entry], user: 501,
+        mappings: { _ in [f.client.path] },
+        started: { _ in
+            calls += 1
+            return calls
+        })
+    #expect(changed.isEmpty)
+    try f.fm.removeItem(at: f.client)
+    try f.fm.createSymbolicLink(at: f.client, withDestinationURL: other)
+    #expect(!FPSClient.steam.matches(f.client, game: game))
+    #expect(!FPSClient.steam.matches(other, game: game))
+}
+
+@Test func fpsWaitsForOtherGamesAndDetectsReplacedClients() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    let other = f.external.appending(path: "Other/Another.exe")
+    try f.write(other, "fixture")
+    f.settings.custom = [Entry(title: "Other", executable: other.path, bottle: "Play")]
+    let games = f.scan().games
+    let game = try #require(games.first { $0.steamID != nil })
+    let steam = try #require(ProcessEntry("\(getuid()) 2147483646 steam.exe"[...]))
+    let replacement = try #require(ProcessEntry("\(getuid()) 2147483645 steam.exe"[...]))
+    let active = try #require(ProcessEntry("\(getuid()) 2147483644 Another.exe"[...]))
+    var review = FPSReview.inspect(game, applications: [f.app], processes: ["steam.exe"])
+    review.identifyClients(for: game, games: games, entries: [steam, active])
+    #expect(review.anotherGameRunning)
+    #expect(review.quitTargets.isEmpty)
+    #expect(!review.needsRefresh(game: game, entries: [steam, active]))
+    #expect(review.needsRefresh(game: game, entries: [steam]))
+    #expect(review.needsRefresh(game: game, entries: [replacement, active]))
+    #expect(review.needsRefresh(game: game, entries: []))
+}
+
+@Test func eaHelperAloneNeverOffersAQuitButton() throws {
+    let f = try Fixture()
+    try f.prepareFPS()
+    let game = try f.one()
+    var review = try f.review(["easteamlauncher.exe"])
+    let helper = try #require(ProcessEntry("\(getuid()) 2147483646 EASteamLauncher.exe"[...]))
+    let desktop = try #require(ProcessEntry("\(getuid()) 2147483644 EADesktop.exe"[...]))
+    review.identifyClients(for: game, games: [game], entries: [helper])
+    #expect(review.blocker == .ea)
+    #expect(review.quitTargets.isEmpty)
+    #expect(!review.needsRefresh(game: game, entries: [helper]))
+    #expect(review.needsRefresh(game: game, entries: [helper, desktop]))
+}

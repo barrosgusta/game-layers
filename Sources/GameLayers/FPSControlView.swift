@@ -1,3 +1,4 @@
+import AppKit
 import GameLayersCore
 import SwiftUI
 
@@ -55,6 +56,9 @@ struct FPSControlView: View {
     @State private var working = false
     @State private var confirm = false
     @State private var failure: String?
+    @State private var quitPrompt: FPSQuitTarget?
+    @State private var pendingQuit: FPSQuitTarget?
+    @State private var quitIssue: String?
     @State private var checkToken: UUID?
     @State private var checked: Date?
     @FocusState private var editingLimit: Bool
@@ -136,6 +140,25 @@ struct FPSControlView: View {
             checked = nil
         }
         .onChange(of: draft.choice) { _, value in editingLimit = value == -1 }
+        .task(id: pendingQuit) {
+            if let target = pendingQuit { await requestQuit(target) }
+        }
+        .alert(
+            "Quit \(quitPrompt?.client.name ?? "client")?",
+            isPresented: Binding(get: { quitPrompt != nil }, set: { if !$0 { quitPrompt = nil } }),
+            presenting: quitPrompt
+        ) { target in
+            Button("Cancel", role: .cancel) {}
+            Button("Quit \(target.client.name)") {
+                quitPrompt = nil
+                quitIssue = nil
+                pendingQuit = target
+            }
+        } message: { target in
+            Text(
+                "This asks \(target.client.name) to quit normally in the “\(game.bottle.name)” bottle. Check downloads and cloud sync first. The game won’t launch automatically."
+            )
+        }
         .alert("Launch with this FPS limit?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) {}
             Button("Launch") { launch() }
@@ -259,26 +282,96 @@ struct FPSControlView: View {
             let hint =
                 review.blocker.map { "You can save now. \($0.title)." }
                 ?? "Saving updates this game’s preference. You’ll confirm the launch separately."
-            status(title, hint, icon: "square.and.arrow.down")
+            status(title, hint, icon: "square.and.arrow.down", clients: observed ? [] : review.quitTargets)
         case .blocked(let blocker):
-            status(blocker.title, blocker.guidance, icon: "pause.circle.fill", color: .orange)
+            if !blocker.clients.isEmpty && (observed || review.anotherGameRunning) {
+                status(
+                    "A game is still running",
+                    "Save your progress and exit the game before quitting a client.",
+                    icon: "pause.circle.fill", color: .orange)
+            } else {
+                let unavailable = blocker.clients.filter { client in
+                    !review.quitTargets.contains { $0.client == client }
+                }
+                let hint =
+                    if !unavailable.isEmpty {
+                        "Couldn’t verify \(unavailable.map(\.name).joined(separator: " or ")) in this bottle. Exit manually or choose Check Again."
+                    } else if !review.quitTargets.isEmpty {
+                        "Wait for downloads and cloud sync to finish before quitting."
+                    } else {
+                        blocker.guidance
+                    }
+                status(
+                    blocker.title, hint, icon: "pause.circle.fill", color: .orange,
+                    clients: review.quitTargets)
+            }
         case .launch:
             status("Ready to launch", sessionNote, icon: "checkmark.circle.fill", color: .green)
         }
     }
 
     private func status(
-        _ title: String, _ text: String, icon: String = "info.circle", color: Color = .accentColor
+        _ title: String, _ text: String, icon: String = "info.circle", color: Color = .accentColor,
+        clients: [FPSQuitTarget] = []
     ) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).font(.title3).foregroundStyle(color).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).fontWeight(.semibold)
-                Text(text).font(.callout).foregroundStyle(.secondary)
-            }.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).fontWeight(.semibold)
+                    Text(clients.isEmpty ? text : quitIssue ?? text)
+                        .font(.callout).foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+                if !clients.isEmpty {
+                    HStack {
+                        ForEach(clients) { target in
+                            Button("Quit \(target.client.name)…") {
+                                checkToken = nil
+                                quitPrompt = target
+                            }
+                            .fixedSize()
+                            .help("Request a normal quit in the selected bottle")
+                            .disabled(model.busy || pendingQuit != nil)
+                        }
+                        if let pendingQuit {
+                            ProgressView().controlSize(.small)
+                            Text("Waiting for \(pendingQuit.client.name) to quit…").font(.callout)
+                        }
+                    }
+                }
+            }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityElement(children: .combine)
+    }
+
+    private func requestQuit(_ target: FPSQuitTarget) async {
+        defer { if pendingQuit == target { pendingQuit = nil } }
+        do {
+            guard !observed, !model.busy, !working, review?.quitTargets.contains(target) == true,
+                let app = NSRunningApplication(processIdentifier: target.pid)
+            else {
+                throw Problem("The client changed. Check running apps and try again.")
+            }
+            try await model.service.verifyQuit(target, for: game)
+            guard !Task.isCancelled, pendingQuit == target else { return }
+            guard !observed, !model.busy, !working, app.isFinishedLaunching, !app.isTerminated,
+                app.processIdentifier == target.pid, target.isCurrent, app.terminate()
+            else {
+                throw Problem("Couldn’t request a normal quit. Exit \(target.client.name) from its own menu.")
+            }
+            // A successful request can be declined or delayed. Only a fresh process
+            // check can clear the launch blocker, even if this sheet is dismissed.
+            try await Task.sleep(for: .seconds(15))
+            guard pendingQuit == target, target.isCurrent else { return }
+            quitIssue =
+                "\(target.client.name) is still running. Check for a prompt or exit from its own menu."
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, pendingQuit == target else { return }
+            quitIssue = LibraryModel.managementError(error)
+        }
+        await refresh()
     }
 
     private var launchButton: some View {
@@ -317,7 +410,7 @@ struct FPSControlView: View {
     // A background check leaves controls enabled and preserves valid edits. A manual
     // refresh, save or launch supersedes older checks, including ones already in flight.
     private func refresh(processesOnly: Bool = false, manual: Bool = false) async {
-        guard !working, !confirm else { return }
+        guard !working, !confirm, quitPrompt == nil else { return }
         if processesOnly {
             guard checkToken == nil, draft.choice != 0, let review, review.unavailable == nil,
                 review.blocker?.isRunning != false, failure == nil
@@ -328,14 +421,17 @@ struct FPSControlView: View {
         defer { if checkToken == token { checkToken = nil } }
         do {
             if processesOnly {
-                let blocker = try await model.service.fpsRunningBlocker(game)
-                guard !Task.isCancelled, token == checkToken, !confirm, blocker != review?.blocker else {
+                guard let review else { return }
+                let changed = try await model.service.fpsNeedsRefresh(game, reviewed: review)
+                guard !Task.isCancelled, token == checkToken, !confirm, changed else {
                     return
                 }
             }
             let state = try await model.service.fpsReview(game)
             guard !Task.isCancelled, token == checkToken, !confirm else { return }
             if state != review {
+                if let pendingQuit, !state.quitTargets.contains(pendingQuit) { self.pendingQuit = nil }
+                if review?.quitTargets != state.quitTargets { quitIssue = nil }
                 draft.reconcile(state)
                 review = state
             }
@@ -344,6 +440,8 @@ struct FPSControlView: View {
         } catch {
             guard !Task.isCancelled, token == checkToken, !confirm else { return }
             review = nil
+            pendingQuit = nil
+            quitIssue = nil
             failure = LibraryModel.managementError(error)
         }
     }

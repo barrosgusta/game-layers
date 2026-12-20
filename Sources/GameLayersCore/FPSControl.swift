@@ -79,6 +79,42 @@ package struct FPSReview: Sendable, Equatable {
     package var routes: [FPSRoute] = []
     package var warnings: [String] = []
     package var blocker: FPSBlocker?
+    package private(set) var quitTargets = [FPSQuitTarget]()
+    package private(set) var anotherGameRunning = false
+    private var gameNames = Set<String>()
+    private var clientPIDs = Set<Int32>()
+
+    private func candidates(_ entries: [ProcessEntry]) -> Set<Int32> {
+        guard let blocker else { return [] }
+        let clients = blocker.clients
+        return Set(
+            entries.filter { entry in
+                entry.uid == getuid() && clients.contains { $0.filename == entry.name }
+            }.map(\.pid))
+    }
+
+    mutating func identifyClients(for game: Game, games: [Game], entries: [ProcessEntry]) {
+        guard let blocker, !blocker.clients.isEmpty, !routes.isEmpty else { return }
+        gameNames = Set(
+            games.filter {
+                $0.bottle.root == game.bottle.root && $0.executable != nil
+            }.map { $0.exe.lowercased() })
+        clientPIDs = candidates(entries)
+        anotherGameRunning = !gameNames.isDisjoint(with: entries.map(\.name))
+        guard !anotherGameRunning else { return }
+        quitTargets = FPSQuitTarget.resolve(game: game, blocker: blocker, entries: entries)
+    }
+
+    func needsRefresh(game: Game, entries: [ProcessEntry]) -> Bool {
+        let names = Set(entries.map(\.name))
+        let current = FPSBlocker.running(exe: game.exe, steam: game.steamID != nil, processes: names)
+        if current != blocker { return true }
+        guard let current, !current.clients.isEmpty else { return false }
+        let running = !gameNames.isDisjoint(with: names)
+        return candidates(entries) != clientPIDs || running != anotherGameRunning
+            || quitTargets.contains(where: { !$0.isCurrent })
+    }
+
     package var blocked: String? { blocker.map { $0.title + ". " + $0.guidance } }
     package var unavailable: String?
 
@@ -280,12 +316,15 @@ package struct FPSReview: Sendable, Equatable {
 }
 
 extension LibraryService {
-    private func review(_ game: Game) throws -> FPSReview {
+    private func review(_ game: Game, checking games: [Game]? = nil) throws -> FPSReview {
         var apps = runtimeLocations.applications.flatMap(\.children)
         if game.renderer == .d9mt && game.steamID == nil {
             apps += runtimeLocations.runtimes.children
         }
-        return FPSReview.inspect(game, applications: apps, processes: try Processes.current())
+        let entries = try Processes.list()
+        var result = FPSReview.inspect(game, applications: apps, processes: Set(entries.map(\.name)))
+        if let games { result.identifyClients(for: game, games: games, entries: entries) }
+        return result
     }
 
     private func currentFPSGame(_ selected: Game, _ inventory: Inventory) throws -> Game {
@@ -298,13 +337,24 @@ extension LibraryService {
         return game
     }
 
-    // Most checks need only process names. Re-read the full route when a client exits.
-    package func fpsRunningBlocker(_ game: Game) throws -> FPSBlocker? {
-        FPSBlocker.running(exe: game.exe, steam: game.steamID != nil, processes: try Processes.current())
+    package func fpsNeedsRefresh(_ game: Game, reviewed: FPSReview) throws -> Bool {
+        reviewed.needsRefresh(game: game, entries: try Processes.list())
     }
 
     package func fpsReview(_ game: Game) throws -> FPSReview {
-        try review(currentFPSGame(game, scan()))
+        let inventory = try scan()
+        return try review(currentFPSGame(game, inventory), checking: inventory.games)
+    }
+
+    package func verifyQuit(_ target: FPSQuitTarget, for game: Game) throws {
+        // Recheck after confirmation, including other games in the bottle, the mapped
+        // executable and the process creation time. A replacement needs fresh consent.
+        let current = try fpsReview(game)
+        let latest = try Processes.list()
+        try require(
+            current.quitTargets.contains(target) && target.isCurrent
+                && !current.needsRefresh(game: game, entries: latest),
+            "The client or bottle changed. Check running games and try again.")
     }
 
     package func saveFPS(_ profile: FPSProfile?, for selected: Game) throws -> GameManagement {
